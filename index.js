@@ -1,3 +1,4 @@
+
 const {
   default: makeWASocket,
   useMultiFileAuthState,
@@ -6,6 +7,10 @@ const {
 
 const pino = require("pino");
 
+const PHONE_NUMBER = process.env.PHONE_NUMBER;
+
+let reconnecting = false;
+
 async function startBot() {
   const { state, saveCreds } =
     await useMultiFileAuthState("./session");
@@ -13,31 +18,24 @@ async function startBot() {
   const sock = makeWASocket({
     auth: state,
     logger: pino({ level: "silent" }),
-    browser: ["CODE BREAKER", "Chrome", "1.0.0"]
+    browser: ["CODE BREAKER", "Chrome", "1.0.0"],
+    printQRInTerminal: false
   });
 
   sock.ev.on("creds.update", saveCreds);
 
-  if (!state.creds.registered) {
-    const number = process.env.PHONE_NUMBER;
+  let pairingRequested = false;
 
-    if (!number) {
-      console.log("Set PHONE_NUMBER in Katabump variables.");
-    } else {
-      setTimeout(async () => {
-        try {
-          const code = await sock.requestPairingCode(number);
-          console.log("CODE BREAKER PAIRING CODE:", code);
-        } catch (error) {
-          console.log("PAIRING ERROR:", error.message);
-        }
-      }, 3000);
+  sock.ev.on("connection.update", async (update) => {
+    const { connection, lastDisconnect } = update;
+
+    if (connection === "connecting") {
+      console.log("CODE BREAKER: Connecting...");
     }
-  }
 
-  sock.ev.on("connection.update", ({ connection, lastDisconnect }) => {
     if (connection === "open") {
-      console.log("CODE BREAKER CONNECTED SUCCESSFULLY!");
+      console.log("CODE BREAKER: ONLINE ⚡");
+      reconnecting = false;
     }
 
     if (connection === "close") {
@@ -46,8 +44,45 @@ async function startBot() {
 
       console.log("Connection closed:", status);
 
-      if (status !== DisconnectReason.loggedOut) {
-        setTimeout(startBot, 5000);
+      if (
+        status === DisconnectReason.loggedOut
+      ) {
+        console.log("Session logged out. New pairing required.");
+        return;
+      }
+
+      if (!reconnecting) {
+        reconnecting = true;
+        setTimeout(() => {
+          reconnecting = false;
+          startBot().catch(console.error);
+        }, 10000);
+      }
+    }
+
+    if (
+      connection === "connecting" &&
+      !state.creds.registered &&
+      !pairingRequested
+    ) {
+      pairingRequested = true;
+
+      if (!PHONE_NUMBER) {
+        console.log("PHONE_NUMBER variable is missing.");
+        return;
+      }
+
+      try {
+        const code = await sock.requestPairingCode(
+          PHONE_NUMBER.replace(/[^0-9]/g, "")
+        );
+
+        console.log("================================");
+        console.log("CODE BREAKER PAIRING CODE:", code);
+        console.log("================================");
+      } catch (error) {
+        console.log("PAIRING ERROR:", error.message);
+        pairingRequested = false;
       }
     }
   });
