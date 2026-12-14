@@ -1,0 +1,17 @@
+{
+  "name": "code-breaker",
+  "version": "1.0.0",
+  "description": "𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ WhatsApp Bot",
+  "main": "index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": "20.x"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.18",
+    "pino": "^9.6.0"
+  }
+}
