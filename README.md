@@ -6,12 +6,10 @@ Intelligent, Professional, Mysterious, Powerful WhatsApp Bot.
 
 ---
 
-## ⚡ Setup
+## ⚡ How To Deploy - For Everyone
 
-```bash
-git clone YOUR_REPO_URL
-cd CODE-BREAKER
-npm install
-cp .env.example .env
-# Edit .env - put your OWNER_NUMBER
-npm start
+**1. Fork / Clone this repo**
+
+**2. Add Your Own Number**
+
+In Katabump / Panel > Environment Variables, add:
