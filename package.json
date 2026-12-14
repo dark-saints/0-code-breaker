@@ -1,0 +1,23 @@
+{
+  "name": "0-code-breaker",
+  "version": "1.0.0",
+  "description": "𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ - WhatsApp Bot | Developer 254794648028",
+  "main": "index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node index.js"
+  },
+  "author": "254794648028",
+  "license": "MIT",
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.0",
+    "axios": "^1.7.0",
+    "dotenv": "^16.4.5",
+    "fs-extra": "^11.2.0",
+    "pino": "^9.0.0",
+    "qrcode-terminal": "^0.12.0",
+    "sequelize": "^6.37.0",
+    "sqlite3": "^5.1.7"
+  }
+}
