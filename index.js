@@ -1,75 +1,102 @@
 require('dotenv').config();
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } = require('@whiskeysockets/baileys');
-const pino = require('pino');
 const config = require('./config');
 const { initDB } = require('./src/database/db');
 const { loadCommands } = require('./src/core/loader');
 const { handleMessage } = require('./src/handlers/message');
 const { handleEvents } = require('./src/handlers/events');
+const { createSocket, requestPairingCode, DisconnectReason } = require('./src/auth/auth');
 
 let commands = loadCommands();
+let sock = null;
+let isStarting = false;
+let pairingRequested = false;
 
 async function startBot() {
-  await initDB();
-  const { state, saveCreds } = await useMultiFileAuthState(`session/${config.sessionName}`);
-  const { version } = await fetchLatestBaileysVersion();
-
-  const sock = makeWASocket({
-    version,
-    auth: state,
-    logger: pino({ level: 'silent' }),
-    printQRInTerminal: false,
-    browser: ['𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ', 'Chrome', '1.0.0'],
-    markOnlineOnConnect: true
-  });
-
-  sock.ev.on('creds.update', saveCreds);
-  handleEvents(sock);
-
-  if (!sock.authState.creds.registered) {
-    console.log('\n╔════════════════════════════════════╗');
-    console.log('║  𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ - LINK WHATSAPP  ║');
-    console.log('╚════════════════════════════════════╝\n');
-    let phone = (process.env.PHONE_NUMBER || process.env.OWNER_NUMBER || '').replace(/[^0-9]/g, '');
-    if (!phone) {
-      console.log('[PAIR] Add in Katabump Env: PHONE_NUMBER=254794648028 then Restart');
-      return;
-    }
-    console.log(`[PAIR] Generating code for ${phone}...`);
-    setTimeout(async () => {
-      try {
-        const code = await sock.requestPairingCode(phone);
-        console.log('╔════════════════════════════════════╗');
-        console.log(`║  YOUR PAIRING CODE: ${code}  ║`);
-        console.log('║  WhatsApp > Linked Devices >       ║');
-        console.log('║  Link with phone number > Enter code║');
-        console.log('╚════════════════════════════════════╝\n');
-      } catch (e) { console.log('[PAIR] Failed, restart bot:', e.message); }
-    }, 3000);
+  // GUARD: NEVER start 2 sockets at same time - this killed old codes
+  if (isStarting) {
+    console.log('[BOT] Already starting, ignoring duplicate start...');
+    return;
   }
+  isStarting = true;
 
-  sock.ev.on('connection.update', async (update) => {
-    const { connection, lastDisconnect } = update;
-    if (connection === 'close') {
-      const reason = lastDisconnect?.error?.output?.statusCode;
-      const shouldReconnect = reason !== DisconnectReason.loggedOut;
-      console.log('[CONN] Closed, reconnecting:', shouldReconnect);
-      if (shouldReconnect) startBot();
-      else console.log('[CONN] Logged out. Delete session/ folder and restart.');
-    }
-    if (connection === 'open') {
-      console.log(`\n✅ ${config.botName} ONLINE`);
-      console.log(`👑 Owner: ${config.ownerNumber || 'Not set'}`);
-      console.log(`🔑 Prefix: ${config.prefix}\n`);
-    }
-  });
+  try {
+    await initDB();
+    console.log(`[BOT] Starting ${config.botName}...`);
+    console.log(`[BOT] BOT_NUMBER: ${config.botNumber || 'NOT SET'}`);
 
-  sock.ev.on('messages.upsert', async ({ messages }) => {
-    for (const m of messages) {
-      try { await handleMessage(sock, m, commands); }
-      catch (e) { console.log('[HANDLER]', e.message); }
+    const result = await createSocket({
+      sessionPath: config.sessionPath,
+      onConnectionUpdate: async (update) => {
+        const { connection, lastDisconnect } = update;
+
+        if (connection === 'close') {
+          const code = lastDisconnect?.error?.output?.statusCode;
+          console.log(`[CONN] Closed. Code: ${code}`);
+
+          // If NOT paired yet, DO NOT restart - wait for user to enter code
+          if (!sock?.authState?.creds?.registered) {
+            console.log('[CONN] Not paired yet. NOT restarting. Enter pairing code.');
+            isStarting = false;
+            return;
+          }
+
+          // If logged out, need fresh pairing - do NOT auto-loop
+          if (code === DisconnectReason.loggedOut) {
+            console.log('[CONN] ❌ Logged out. Delete session/ folder in Katabump File Manager, then restart ONCE to get new code.');
+            isStarting = false;
+            return;
+          }
+
+          // Temporary disconnect AFTER paired - safe reconnect ONCE
+          console.log('[CONN] Temporary disconnect, reconnecting in 5s...');
+          isStarting = false;
+          setTimeout(() => { sock = null; startBot(); }, 5000);
+        }
+
+        if (connection === 'open') {
+          // ONLY SUCCESS MESSAGE THAT MATTERS - reached authenticated open state
+          console.log('\n╔════════════════════════════════════╗');
+          console.log(`║  ✅ ${config.botName} ONLINE  ║`);
+          console.log(`║  Paired: ${config.botNumber}  ║`);
+          console.log('║  Session saved - restart will restore ║');
+          console.log('╚════════════════════════════════════╝\n');
+          isStarting = false;
+        }
+
+        if (connection === 'connecting') {
+          console.log('[CONN] Connecting to WhatsApp...');
+        }
+      }
+    });
+
+    sock = result.sock;
+    handleEvents(sock);
+
+    // PAIRING: Only if NOT registered, only ONCE
+    if (!sock.authState.creds.registered) {
+      if (!pairingRequested) {
+        pairingRequested = true;
+        console.log('[PAIR] Not registered. Will request pairing code...');
+        await requestPairingCode(sock, config.botNumber);
+      } else {
+        console.log('[PAIR] Pairing already requested, waiting for you to enter code. Do NOT restart.');
+      }
+    } else {
+      console.log('[AUTH] Session restored - no pairing needed.');
     }
-  });
+
+    sock.ev.on('messages.upsert', async ({ messages }) => {
+      for (const m of messages) {
+        try { await handleMessage(sock, m, commands); }
+        catch (e) { console.log('[HANDLER]', e.message); }
+      }
+    });
+
+  } catch (e) {
+    console.log('[BOT] ❌ Start failed:', e.message);
+    console.log(e);
+    isStarting = false;
+  }
 }
 
 startBot();
