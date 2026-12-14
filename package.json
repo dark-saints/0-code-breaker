@@ -1,7 +1,7 @@
 {
   "name": "code-breaker",
   "version": "1.0.0",
-  "description": "𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ WhatsApp Bot",
+  "description": "CODE BREAKER Multi-User WhatsApp Bot",
   "main": "index.js",
   "type": "commonjs",
   "scripts": {
@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@whiskeysockets/baileys": "^6.7.18",
+    "express": "^4.21.2",
     "pino": "^9.6.0"
   }
 }
