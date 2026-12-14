@@ -1,7 +1,0 @@
-node_modules/
-session/
-.env
-database.db
-logs/
-*.log
-.DS_Store
