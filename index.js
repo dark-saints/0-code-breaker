@@ -4,9 +4,12 @@ const pino = require('pino');
 const readline = require('readline');
 const config = require('./config');
 const { initDB } = require('./src/database/db');
+const { loadCommands } = require('./src/core/loader');
+const { handleMessage } = require('./src/handlers/message');
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const question = (q) => new Promise((res) => rl.question(q, res));
+let commands = loadCommands();
 
 async function startBot() {
   await initDB();
@@ -58,13 +61,9 @@ async function startBot() {
   });
 
   sock.ev.on('messages.upsert', async ({ messages }) => {
-    const m = messages[0];
-    if (!m?.message || m.key.fromMe) return;
-    const text = m.message.conversation || m.message.extendedTextMessage?.text || '';
-    if (!text) return;
-    console.log(`[MSG] ${m.key.remoteJid}: ${text.slice(0, 80)}`);
-    if (text.trim() === `${config.prefix}ping`) {
-      await sock.sendMessage(m.key.remoteJid, { text: `┌─── 𓈆 𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ ───┐\n│ > PONG_ ⚡\n└──────────────────┘` }, { quoted: m });
+    for (const m of messages) {
+      try { await handleMessage(sock, m, commands); }
+      catch (e) { console.log('[HANDLER]', e.message); }
     }
   });
 }
