@@ -1,3 +1,4 @@
+
 const express = require("express");
 const pino = require("pino");
 const fs = require("fs");
@@ -10,21 +11,20 @@ const {
 } = require("@whiskeysockets/baileys");
 
 const app = express();
-app.use(express.json());
-
 const PORT = process.env.PORT || 3000;
+
+const SESSION_DIR = path.join(__dirname, "sessions");
 const sessions = new Map();
 const cooldowns = new Map();
 
-const SESSION_DIR = path.join(__dirname, "sessions");
 fs.mkdirSync(SESSION_DIR, { recursive: true });
 
-async function connectUser(number) {
-  if (sessions.has(number)) {
-    return sessions.get(number);
-  }
+app.use(express.json({ limit: "10kb" }));
+app.use(express.static(path.join(__dirname, "public")));
 
+async function connectUser(number) {
   const folder = path.join(SESSION_DIR, number);
+
   const { state, saveCreds } =
     await useMultiFileAuthState(folder);
 
@@ -38,29 +38,34 @@ async function connectUser(number) {
 
   sock.ev.on("creds.update", saveCreds);
 
-  sock.ev.on("connection.update", async ({ connection, lastDisconnect }) => {
+  sock.ev.on("connection.update", ({ connection, lastDisconnect }) => {
     if (connection === "open") {
-      console.log(`User ${number} connected.`);
+      console.log("A CODE BREAKER user connected.");
     }
 
     if (connection === "close") {
       sessions.delete(number);
 
-      const status = lastDisconnect?.error?.output?.statusCode;
+      const status =
+        lastDisconnect?.error?.output?.statusCode;
 
-      if (status !== DisconnectReason.loggedOut) {
-        setTimeout(() => connectUser(number).catch(console.error), 5000);
-      } else {
+      if (status === DisconnectReason.loggedOut) {
         fs.rmSync(folder, { recursive: true, force: true });
+        console.log("User session logged out.");
+        return;
       }
+
+      setTimeout(() => {
+        connectUser(number).catch(console.error);
+      }, 5000);
     }
   });
 
-  return sock;
+  return { sock, state };
 }
 
 app.get("/", (req, res) => {
-  res.send("CODE BREAKER Multi-User WhatsApp Service Online");
+  res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
 app.post("/pair", async (req, res) => {
@@ -69,15 +74,20 @@ app.post("/pair", async (req, res) => {
 
   if (!/^[1-9]\d{7,14}$/.test(number)) {
     return res.status(400).json({
-      error: "Enter a valid phone number with country code."
+      error: "Enter a valid number with country code."
     });
   }
 
-  const lastRequest = cooldowns.get(ip) || 0;
-
-  if (Date.now() - lastRequest < 30000) {
+  if (cooldowns.has(ip) &&
+      Date.now() - cooldowns.get(ip) < 30000) {
     return res.status(429).json({
-      error: "Wait 30 seconds before requesting again."
+      error: "Wait 30 seconds before trying again."
+    });
+  }
+
+  if (sessions.has(number)) {
+    return res.status(409).json({
+      error: "This number already has an active connection."
     });
   }
 
@@ -85,30 +95,37 @@ app.post("/pair", async (req, res) => {
 
   try {
     const folder = path.join(SESSION_DIR, number);
+
     const { state } = await useMultiFileAuthState(folder);
 
     if (state.creds.registered) {
-      return res.json({ message: "This number is already connected." });
+      return res.status(409).json({
+        error: "This number is already paired."
+      });
     }
 
-    const sock = await connectUser(number);
+    const { sock } = await connectUser(number);
 
     await new Promise(resolve => setTimeout(resolve, 3000));
 
     const code = await sock.requestPairingCode(number);
 
-    res.json({
+    return res.json({
       success: true,
       pairingCode: code
     });
+
   } catch (error) {
-    console.error(error);
-    res.status(500).json({
-      error: "Could not generate pairing code. Try again."
+    console.error("Pairing error:", error.message);
+
+    sessions.delete(number);
+
+    return res.status(500).json({
+      error: "Pairing failed. Please try again."
     });
   }
 });
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`CODE BREAKER running on port ${PORT}`);
+  console.log("CODE BREAKER server running on port " + PORT);
 });
