@@ -11,7 +11,13 @@ const {
 } = require("@whiskeysockets/baileys");
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+
+// Katabump port
+const PORT = Number(
+  process.env.SERVER_PORT ||
+  process.env.PORT ||
+  20367
+);
 
 const SESSION_DIR = path.join(__dirname, "sessions");
 const sessions = new Map();
@@ -78,8 +84,10 @@ app.post("/pair", async (req, res) => {
     });
   }
 
-  if (cooldowns.has(ip) &&
-      Date.now() - cooldowns.get(ip) < 30000) {
+  if (
+    cooldowns.has(ip) &&
+    Date.now() - cooldowns.get(ip) < 30000
+  ) {
     return res.status(429).json({
       error: "Wait 30 seconds before trying again."
     });
@@ -95,7 +103,6 @@ app.post("/pair", async (req, res) => {
 
   try {
     const folder = path.join(SESSION_DIR, number);
-
     const { state } = await useMultiFileAuthState(folder);
 
     if (state.creds.registered) {
@@ -117,7 +124,6 @@ app.post("/pair", async (req, res) => {
 
   } catch (error) {
     console.error("Pairing error:", error.message);
-
     sessions.delete(number);
 
     return res.status(500).json({
