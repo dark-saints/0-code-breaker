@@ -1,0 +1,117 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CODE BREAKER | Pairing</title>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  min-height:100vh;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background:#080808;
+  color:white;
+  font-family:Arial,sans-serif;
+  padding:20px
+}
+.card{
+  width:100%;
+  max-width:390px;
+  background:#111;
+  border:1px solid #292929;
+  border-radius:16px;
+  padding:28px;
+  text-align:center
+}
+.logo{font-size:27px;font-weight:bold;color:#e53935}
+p{color:#aaa;font-size:14px;line-height:1.6}
+input{
+  width:100%;
+  padding:15px;
+  margin:15px 0;
+  background:#080808;
+  color:white;
+  border:1px solid #444;
+  border-radius:8px;
+  font-size:16px
+}
+button{
+  width:100%;
+  padding:15px;
+  background:#c62828;
+  color:white;
+  border:0;
+  border-radius:8px;
+  font-size:16px;
+  font-weight:bold
+}
+button:disabled{opacity:.5}
+#result{margin-top:20px;word-break:break-word}
+.code{font-size:25px;color:#ff5252;font-weight:bold;letter-spacing:3px}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="logo">CODE BREAKER</div>
+  <p>Connect your own WhatsApp account.</p>
+
+  <input
+    id="number"
+    type="tel"
+    placeholder="2547XXXXXXXX"
+    autocomplete="tel"
+  >
+
+  <button id="pairBtn" onclick="getCode()">GET PAIRING CODE</button>
+
+  <div id="result"></div>
+
+  <p>Enter your number with country code, without the + sign.</p>
+  <p>Never share your pairing code with anyone.</p>
+</div>
+
+<script>
+async function getCode(){
+  const number = document.getElementById("number").value.trim();
+  const button = document.getElementById("pairBtn");
+  const result = document.getElementById("result");
+
+  if(!/^[1-9]\d{7,14}$/.test(number)){
+    result.textContent = "Enter a valid phone number with country code.";
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "GENERATING...";
+  result.textContent = "Please wait...";
+
+  try{
+    const response = await fetch("/pair",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({number})
+    });
+
+    const data = await response.json();
+
+    if(data.success){
+      result.innerHTML =
+        '<p>Your pairing code:</p><div class="code"></div>';
+      result.querySelector(".code").textContent = data.pairingCode;
+    }else{
+      result.textContent = data.error || "Pairing failed.";
+    }
+  }catch(error){
+    result.textContent = "Server connection failed.";
+  }
+
+  button.disabled = false;
+  button.textContent = "GET PAIRING CODE";
+}
+</script>
+</body>
+</html>
