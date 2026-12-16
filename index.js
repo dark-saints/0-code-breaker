@@ -11,6 +11,9 @@ import makeWASocket, {
   DisconnectReason
 } from "baileys";
 
+import config from "./config.js";
+import commands, { getCommand } from "./commands.js";
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -30,61 +33,70 @@ app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
-// CHANNEL JID COMMAND
 async function handleMessages(sock, messages) {
   for (const msg of messages) {
-    if (!msg.message || msg.key.fromMe) continue;
+    if (!msg.message) continue;
 
     const jid = msg.key.remoteJid;
-
-    // Only accept commands in private chats
-    if (!jid || jid.endsWith("@g.us") ||
-        jid === "status@broadcast") continue;
+    if (!jid || jid === "status@broadcast") continue;
 
     const text =
       msg.message.conversation ||
       msg.message.extendedTextMessage?.text ||
       "";
 
-    const match = text.trim().match(
-      /^\.getchanneljid\s+(https?:\/\/)?(www\.)?whatsapp\.com\/channel\/([A-Za-z0-9_-]+)/i
-    );
+    const prefix = config.PREFIX;
+    if (!text.startsWith(prefix)) continue;
 
-    if (!match) continue;
+    const args = text.slice(prefix.length).trim().split(/\s+/);
+    const name = (args.shift() || "").toLowerCase();
 
-    const inviteCode = match[3];
-
-    try {
-      const metadata = await sock.newsletterMetadata(
-        "invite",
-        inviteCode
+    if (name === "getchanneljid") {
+      const link = args[0] || "";
+      const match = link.match(
+        /whatsapp\.com\/channel\/([A-Za-z0-9_-]+)/i
       );
 
-      if (!metadata?.id) {
+      if (!match) {
         await sock.sendMessage(jid, {
-          text: "Channel JID could not be found."
+          text: "Usage: .getchanneljid CHANNEL_LINK"
         });
         continue;
       }
 
-      await sock.sendMessage(jid, {
-        text:
-          "╭━━〔 CODE BREAKER 〕━━╮\n" +
-          "┃ CHANNEL JID FOUND\n" +
-          "┃\n" +
-          `┃ ${metadata.id}\n` +
-          "┃\n" +
-          "╰━━━━━━━━━━━━━━━━━━╯"
+      try {
+        const metadata = await sock.newsletterMetadata(
+          "invite",
+          match[1]
+        );
+
+        if (!metadata?.id) throw new Error("Channel ID unavailable");
+
+        await sock.sendMessage(jid, {
+          text: `CHANNEL JID FOUND\n\n${metadata.id}`
+        });
+      } catch (error) {
+        console.error("Channel lookup:", error.message);
+        await sock.sendMessage(jid, {
+          text: "Could not retrieve that channel JID."
+        });
+      }
+      continue;
+    }
+
+    const command = getCommand(name);
+    if (!command) continue;
+
+    try {
+      await command.handler({
+        sock,
+        message: msg,
+        jid,
+        args,
+        config
       });
-
-      console.log("Channel JID retrieved successfully.");
-
     } catch (error) {
-      console.error("Channel lookup error:", error.message);
-
-      await sock.sendMessage(jid, {
-        text: "Channel lookup failed. Check the invite link and try again."
-      });
+      console.error(`Command ${name}:`, error);
     }
   }
 }
@@ -95,14 +107,11 @@ async function cancelPending(number) {
 
   attempt.cancelled = true;
   pending.delete(number);
-
   if (attempt.timer) clearTimeout(attempt.timer);
 
-  if (attempt.sock) {
-    try {
-      attempt.sock.end(undefined);
-    } catch {}
-  }
+  try {
+    attempt.sock?.end(undefined);
+  } catch {}
 
   await fs.promises.rm(attempt.folder, {
     recursive: true,
@@ -110,33 +119,22 @@ async function cancelPending(number) {
   });
 }
 
-async function startSocket(number, attempt) {
-  if (attempt.cancelled) return;
-
-  const { state, saveCreds } =
-    await useMultiFileAuthState(attempt.folder);
-
+async function startSocket(number, attempt, state, saveCreds) {
   if (attempt.cancelled) return;
 
   const sock = makeWASocket({
     auth: state,
     logger: pino({ level: "silent" }),
-    browser: ["CODE BREAKER", "Chrome", "1.0.0"]
+    browser: [config.BOT_NAME, "Chrome", config.VERSION]
   });
 
   attempt.sock = sock;
 
   sock.ev.on("creds.update", saveCreds);
 
-  // Listen for incoming WhatsApp messages
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
     if (type !== "notify") return;
-
-    try {
-      await handleMessages(sock, messages);
-    } catch (error) {
-      console.error("Message handler error:", error.message);
-    }
+    await handleMessages(sock, messages);
   });
 
   sock.ev.on("connection.update", async (update) => {
@@ -149,63 +147,45 @@ async function startSocket(number, attempt) {
 
       try {
         const code = await sock.requestPairingCode(number);
-
         if (attempt.cancelled) return;
 
         clearTimeout(attempt.timer);
         attempt.resolve(code);
-
-        console.log("Pairing code generated.");
       } catch (error) {
-        attempt.codeSent = false;
         attempt.reject(error);
       }
     }
 
     if (connection === "open") {
-      attempt.connected = true;
       clearTimeout(attempt.timer);
+      attempt.connected = true;
 
       if (pending.get(number) === attempt) {
         pending.delete(number);
       }
 
       active.set(number, sock);
-
-      console.log("A CODE BREAKER user connected.");
+      console.log(`${config.BOT_NAME} connected.`);
     }
 
     if (connection === "close") {
-      const status =
-        lastDisconnect?.error?.output?.statusCode;
+      const status = lastDisconnect?.error?.output?.statusCode;
 
-      if (active.get(number) === sock) {
-        active.delete(number);
-      }
-
+      if (active.get(number) === sock) active.delete(number);
       if (attempt.cancelled) return;
 
       if (status === DisconnectReason.loggedOut) {
         pending.delete(number);
-
         await fs.promises.rm(attempt.folder, {
           recursive: true,
           force: true
         });
-
         console.log("WhatsApp session logged out.");
         return;
       }
 
-      if (attempt.connected || attempt.codeSent) {
-        console.log("Reconnecting WhatsApp session...");
-
-        setTimeout(() => {
-          if (!attempt.cancelled) {
-            startSocket(number, attempt).catch(console.error);
-          }
-        }, status === DisconnectReason.restartRequired ? 1000 : 3000);
-
+      if (attempt.connected) {
+        console.log("Connection closed. Manual relinking required.");
         return;
       }
 
@@ -221,11 +201,7 @@ async function createPairing(number) {
 
   await cancelPending(number);
 
-  const folder = path.join(
-    SESSION_DIR,
-    `${number}-${randomUUID()}`
-  );
-
+  const folder = path.join(SESSION_DIR, `${number}-${randomUUID()}`);
   const attempt = {
     folder,
     sock: null,
@@ -243,47 +219,36 @@ async function createPairing(number) {
     attempt.resolve = resolve;
     attempt.reject = reject;
 
-    attempt.timer = setTimeout(async () => {
-      if (attempt.cancelled || attempt.codeSent) return;
-
-      attempt.cancelled = true;
-
-      if (pending.get(number) === attempt) {
-        pending.delete(number);
-      }
-
-      if (attempt.sock) {
-        try {
-          attempt.sock.end(undefined);
-        } catch {}
-      }
-
-      await fs.promises.rm(folder, {
-        recursive: true,
-        force: true
-      });
-
-      reject(new Error("Pairing request timed out. Try again."));
-    }, 60000);
-
     try {
-      const { state } = await useMultiFileAuthState(folder);
-
-      if (attempt.cancelled) return;
+      const { state, saveCreds } = await useMultiFileAuthState(folder);
 
       if (state.creds.registered) {
         throw new Error("This number already has a saved session.");
       }
 
-      await startSocket(number, attempt);
+      attempt.timer = setTimeout(async () => {
+        if (attempt.cancelled || attempt.connected) return;
+
+        attempt.cancelled = true;
+        if (pending.get(number) === attempt) pending.delete(number);
+
+        try {
+          attempt.sock?.end(undefined);
+        } catch {}
+
+        await fs.promises.rm(folder, {
+          recursive: true,
+          force: true
+        });
+
+        reject(new Error("Pairing timed out. Request a new code."));
+      }, 60000);
+
+      await startSocket(number, attempt, state, saveCreds);
     } catch (error) {
       clearTimeout(attempt.timer);
-
-      if (pending.get(number) === attempt) {
-        pending.delete(number);
-      }
-
       attempt.cancelled = true;
+      if (pending.get(number) === attempt) pending.delete(number);
 
       await fs.promises.rm(folder, {
         recursive: true,
@@ -312,20 +277,15 @@ app.post("/pair", async (req, res) => {
 
   try {
     const code = await createPairing(number);
-
-    return res.json({
-      success: true,
-      pairingCode: code
-    });
+    res.json({ success: true, pairingCode: code });
   } catch (error) {
     console.error("Pairing error:", error.message);
-
-    return res.status(500).json({
-      error: error.message || "Pairing failed. Try again."
+    res.status(500).json({
+      error: "Pairing failed. Please try again."
     });
   }
 });
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`CODE BREAKER running on port ${PORT}`);
+  console.log(`${config.BOT_NAME} running on port ${PORT}`);
 });
