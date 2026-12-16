@@ -9,22 +9,23 @@ const { channelInfo, DIVIDER, uptime, memoryUsage, botMode, now, BRAND } = requi
 
 async function aliveCommand(sock, chatId, message) {
     try {
-        const card = `╭─────────────────────────╮
-│   ⚡ *${BRAND.name}*
-│   _Next-Generation WhatsApp Bot_
-╰─────────────────────────╯
+        const botNumber = String(sock?.user?.id || '').split(':')[0].split('@')[0].replace(/\D/g, '');
+        const card = `╭━━━〔 ⚡ *${BRAND.name}* 〕━━━╮
+┃ _Next-Generation WhatsApp Bot_
+╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯
 
 ${DIVIDER}
-🟢 *STATUS* · _Online & Operational_
+🟢 *STATUS*  ·  _Online & Operational_
 ${DIVIDER}
 
-  ◆ Version  : *${settings.version}*
-  ◆ Mode     : *${botMode()}*
-  ◆ Uptime   : *${uptime()}*
-  ◆ Platform : *${os.platform()} ${os.arch()}*
-  ◆ Node.js  : *${process.version}*
-  ◆ Memory   : *${memoryUsage()}*
-  ◆ Time     : *${now()}*
+  ◈ Version  : *v${settings.version}*
+  ◈ Owner    : *${sock?.user?.name || settings.botOwner}*
+  ◈ Number   : *${botNumber ? '+' + botNumber : 'connected'}*
+  ◈ Mode     : *${botMode()}*
+  ◈ Uptime   : *${uptime()}*
+  ◈ Runtime  : *${os.platform()} ${os.arch()} · ${process.version}*
+  ◈ Memory   : *${memoryUsage()}*
+  ◈ Time     : *${now()}*
 
 ${DIVIDER}
 ✨ *WHAT I CAN DO*
@@ -35,7 +36,7 @@ ${DIVIDER}
   › 🎨  Stickers, logos & photo effects
   › 🎮  Games, fun & social tools
 
-> Type *.menu* to see every command`;
+> Type *.menu* to open the new command hub`;
 
         const imagePath = path.join(__dirname, '../assets/bot_image.jpg');
         const payload = fs.existsSync(imagePath)

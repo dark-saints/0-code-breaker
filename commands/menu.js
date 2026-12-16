@@ -102,33 +102,31 @@ function mode() {
     }
 }
 
-function header(prefix) {
+function header(sock, prefix) {
     const mem = `${formatBytes(process.memoryUsage().rss)}`;
-    return `┌─── ${BRAND.name} ───┐
-│ ${BRAND.taglineCode}
-│ > DEV    : ${BRAND.devNumber}
-│ > OWNER  : ${settings.botOwner}
-│ > PREFIX : ${prefix || '(none)'}
-│ > MODE   : ${mode()}
-│ > UPTIME : ${uptime()}
-│ > VERSION: ${settings.version}
-│ > EXPIRE : ${BRAND.expiration}
-│ > NODE   : ${process.version} · RAM ${mem}
-└───────────────────────────┘`;
+    const id = String(sock?.user?.id || '').split(':')[0].split('@')[0].replace(/\D/g, '');
+    const owner = String(sock?.user?.name || settings.botOwner || 'Owner').trim();
+    return `╭━━━〔 ⚡ ${BRAND.name} 〕━━━╮
+┃  ${BRAND.taglineCode}
+┃  ◈ OWNER  ${owner}${id ? ` · +${id}` : ''}
+┃  ◈ MODE   ${mode()}   ◈ PREFIX  ${prefix || 'none'}
+┃  ◈ UPTIME ${uptime()}   ◈ RAM  ${mem}
+┃  ◈ v${settings.version} · ${process.version}
+╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯`;
 }
 
 function renderCategory(c, prefix) {
     const p = prefix || '.';
     const lines = wrapNames(c.cmds.map(n => p + n));
-    return `╭─「 ${c.emoji} ${c.title} 」\n` + lines.map(l => `│ ${l}`).join('\n') + `\n╰───────────────╯`;
+    return `╭─╼ ${c.emoji} *${c.title}* ╾─╮\n` + lines.map(l => `┃ ${l}`).join('\n') + `\n╰────────────────────╯`;
 }
 
 function footer(prefix) {
     const link = settings.channelLink ? `\n│ > CHANNEL: ${settings.channelLink}` : '';
-    return `> 𓈆 ${BRAND.tagline}
-> ${prefix || '.'}menu <category> → one section
-> Categories: ${CATEGORIES.map(c => c.key).join(' · ')}${link}
-> © ${BRAND.name} · ${ALL_COMMANDS.length} commands`;
+    return `╰─╼ ${BRAND.tagline} ╾─╯
+› ${prefix || '.'}menu <category>  ·  ${prefix || '.'}menu all
+› ${CATEGORIES.map(c => `${c.emoji} ${c.key}`).join('  ')}${link}
+› ${ALL_COMMANDS.length} commands · © ${BRAND.name}`;
 }
 
 async function helpCommand(sock, chatId, message, category) {
@@ -138,13 +136,13 @@ async function helpCommand(sock, chatId, message, category) {
 
         let body;
         if (name === 'all') {
-            body = `${header(prefix)}\n\n${CATEGORIES.map(c => `${c.emoji} *${c.title}*\n${wrapNames(c.cmds.map(n => (prefix || '.') + n), 38).join('\n')}`).join('\n\n')}\n\n${footer(prefix)}`;
+            body = `${header(sock, prefix)}\n\n${CATEGORIES.map(c => `${c.emoji} *${c.title}*\n${wrapNames(c.cmds.map(n => (prefix || '.') + n), 38).join('\n')}`).join('\n\n')}\n\n${footer(prefix)}`;
         } else {
             const cat = findCategory(name);
             if (cat) {
-                body = `${header(prefix)}\n\n${renderCategory(cat, prefix)}\n\n${footer(prefix)}`;
+                body = `${header(sock, prefix)}\n\n${renderCategory(cat, prefix)}\n\n${footer(prefix)}`;
             } else {
-                body = `${header(prefix)}\n\n${CATEGORIES.map(c => renderCategory(c, prefix)).join('\n\n')}\n\n${footer(prefix)}`;
+                body = `${header(sock, prefix)}\n\n${CATEGORIES.map(c => renderCategory(c, prefix)).join('\n\n')}\n\n${footer(prefix)}`;
             }
         }
 

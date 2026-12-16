@@ -11,14 +11,13 @@ async function pingCommand(sock, chatId, message) {
         await sock.sendMessage(chatId, { react: { text: '⚡', key: message.key } }).catch(() => {});
         const ping = Date.now() - start;
 
-        const box = `╭───────────────────────╮
-│ ⚡ *${BRAND.name}*
-╰───────────────────────╯
-  ⏱️ Latency  : *${ping} ms*
-  ⚡ Uptime   : *${uptime()}*
-  🧠 Memory   : *${memoryUsage()}*
-  🖥️ Platform : *${os.platform()} ${os.arch()}*
-  🔖 Version  : *v${settings.version}*`;
+        const box = `╭━━━〔 ⚡ *${BRAND.name}* 〕━━━╮
+┃  ⏱️ LATENCY  *${ping} ms*
+┃  ⚡ UPTIME   *${uptime()}*
+┃  🧠 MEMORY   *${memoryUsage()}*
+┃  🖥️ RUNTIME  *${os.platform()} ${os.arch()}*
+┃  🔖 VERSION  *v${settings.version}*
+╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯`;
 
         await sock.sendMessage(chatId, { text: box, ...channelInfo }, { quoted: message });
     } catch (error) {
