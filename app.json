@@ -1,6 +1,6 @@
 {
   "name": "ZeroCodeBreaker-MD",
-  "description": "\ud835\udfce% C\u13be\u13a0\u13ac B\u13d2\u13ac\u13aa\u13e6\u13ac\u13d2 \u2014 Next-Generation WhatsApp Bot",
+  "description": "𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ — Next-Generation WhatsApp Bot",
   "keywords": [
     "whatsapp",
     "bot",
@@ -34,18 +34,6 @@
     }
   ],
   "repository": "https://github.com/dark-saints/0-code-breaker",
-  "logo": "assets/bot_logo.png",
-  "website": "https://github.com/dark-saints/0-code-breaker",
-  "formation": {
-    "web": {
-      "quantity": 0,
-      "size": "eco",
-      "type": "web"
-    },
-    "worker": {
-      "quantity": 1,
-      "size": "eco",
-      "type": "worker"
-    }
-  }
+  "logo": "https://raw.githubusercontent.com/dark-saints/0-code-breaker/main/assets/bot_logo.png",
+  "website": "https://github.com/dark-saints/0-code-breaker"
 }
