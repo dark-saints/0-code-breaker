@@ -1,4 +1,3 @@
-
 const commands = new Map();
 
 export function registerCommand(name, handler, options = {}) {
