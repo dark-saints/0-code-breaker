@@ -1,27 +1,28 @@
 
 import { registerCommand } from "../commands.js";
 import { reply, getSender } from "../lib/functions.js";
-import { getData, setData } from "../lib/database.js";
+import { getData, setData, getBotOwner } from "../lib/database.js";
 
 export function registerSettingsCommands() {
-  function isOwner(message, config) {
-    const owner = String(config.OWNER_NUMBER || "").replace(/\D/g, "");
-    const sender = getSender(message)
-      .split("@")[0]
-      .split(":")[0]
-      .replace(/\D/g, "");
 
-    return Boolean(owner && sender === owner);
+  function isOwner(message, config) {
+    const owner = getBotOwner();
+    const number = owner?.number ||
+      String(config.OWNER_NUMBER || "").replace(/\D/g, "");
+
+    const sender = getSender(message)
+      .split("@")[0].split(":")[0].replace(/\D/g, "");
+
+    return Boolean(number && sender === number);
   }
 
   function getChatSettings(jid) {
-    const settings = getData("chatSettings", {});
-    return settings[jid] || {};
+    return getData("chatSettings", {})[jid] || {};
   }
 
   function saveChatSetting(jid, key, value) {
     const settings = getData("chatSettings", {});
-    settings[jid] = settings[jid] || {};
+    settings[jid] ||= {};
     settings[jid][key] = value;
     setData("chatSettings", settings);
   }
@@ -36,37 +37,26 @@ export function registerSettingsCommands() {
 
     saveChatSetting(jid, key, value === "on");
 
-    await reply(
-      sock,
-      jid,
-      `⚙️ ${title}: ${value.toUpperCase()}`,
-      message
-    );
+    return reply(sock, jid, `⚙️ ${title}: ${value.toUpperCase()}`, message);
   }
 
   registerCommand("repo", async ({ sock, jid, message, config }) => {
-    await reply(
-      sock,
-      jid,
-      `╭━━〔 ${config.BOT_NAME} 〕━━╮
+    await reply(sock, jid,
+      `╭━━〔 𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ 〕━━╮
 ┃
-┃ Official WhatsApp Channel
-┃
+┃ 📢 OFFICIAL NEWSLETTER
 ┃ Updates, features and announcements.
 ┃
-┃ ${config.CHANNEL.LINK}
+┃ VIEW OFFICIAL CHANNEL
 ┃
 ╰━━━━━━━━━━━━━━━━━━━━╯`,
-      message
-    );
-  }, { description: "Get the official bot channel link." });
+      message);
+  }, { description: "Get the official bot channel." });
 
   registerCommand("settings", async ({ sock, jid, message, config }) => {
     const settings = getChatSettings(jid);
 
-    await reply(
-      sock,
-      jid,
+    await reply(sock, jid,
       `╭━━〔 BOT SETTINGS 〕━━╮
 ┃
 ┃ Auto Read: ${settings.autoread ? "ON" : "OFF"}
@@ -81,20 +71,17 @@ export function registerSettingsCommands() {
 ┃ Mode: ${config.MODE}
 ┃
 ╰━━━━━━━━━━━━━━━━━━━━╯`,
-      message
-    );
+      message);
   }, { description: "Show bot settings." });
 
   registerCommand("mode", async ({ sock, jid, message, args, config }) => {
-    if (!isOwner(message, config)) {
+    if (!isOwner(message, config))
       return reply(sock, jid, "Owner only command.", message);
-    }
 
     const mode = args[0]?.toLowerCase();
 
-    if (!["public", "private"].includes(mode)) {
+    if (!["public", "private"].includes(mode))
       return reply(sock, jid, "Usage: .mode public/private", message);
-    }
 
     setData("botMode", mode);
     config.MODE = mode;
