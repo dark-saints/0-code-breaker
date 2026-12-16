@@ -48,6 +48,7 @@ const SESSION_DIR = path.join(__dirname, "sessions");
 
 const pending = new Map();
 const active = new Map();
+const messageRates = new Map();
 
 fs.mkdirSync(SESSION_DIR, { recursive: true });
 
@@ -58,8 +59,7 @@ app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
-// Register all command modules.
-// Welcome is registered after settings so its admin checks take priority.
+// Register commands
 registerAdminCommands();
 registerAutomationCommands();
 registerDownloadCommands();
@@ -85,8 +85,146 @@ registerWelcomeCommands();
 
 function isOwner(message) {
   const owner = String(config.OWNER_NUMBER || "").replace(/\D/g, "");
-  const sender = getSender(message).split("@")[0].split(":")[0].replace(/\D/g, "");
+  const sender = getSender(message)
+    .split("@")[0]
+    .split(":")[0]
+    .replace(/\D/g, "");
+
   return Boolean(owner && sender === owner);
+}
+
+function getChatSettings(jid) {
+  const all = getData("chatSettings", {});
+  return all[jid] || {};
+}
+
+function getModerationSettings(jid) {
+  const all = getData("moderation", {});
+  return all[jid] || {};
+}
+
+function cleanJid(jid) {
+  return String(jid || "").replace(/:\d+@/, "@");
+}
+
+async function isGroupAdmin(sock, jid, sender) {
+  try {
+    const metadata = await sock.groupMetadata(jid);
+    const target = cleanJid(sender);
+
+    return metadata.participants.some(
+      user => cleanJid(user.id) === target && user.admin
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function isBotAdmin(sock, jid) {
+  try {
+    const metadata = await sock.groupMetadata(jid);
+    const bot = cleanJid(sock.user?.id);
+
+    return metadata.participants.some(
+      user => cleanJid(user.id) === bot && user.admin
+    );
+  } catch {
+    return false;
+  }
+}
+
+function containsLink(text) {
+  return /(https?:\/\/|www\.|chat\.whatsapp\.com\/|whatsapp\.com\/channel\/)/i.test(text);
+}
+
+function isSpam(jid, sender) {
+  const key = `${jid}:${sender}`;
+  const now = Date.now();
+
+  const recent = (messageRates.get(key) || [])
+    .filter(time => now - time < 8000);
+
+  recent.push(now);
+  messageRates.set(key, recent);
+
+  return recent.length > 5;
+}
+
+async function handleModeration(sock, msg, text) {
+  const jid = msg.key.remoteJid;
+
+  if (!jid.endsWith("@g.us")) return false;
+
+  const sender = getSender(msg);
+
+  if (await isGroupAdmin(sock, jid, sender)) return false;
+
+  const settings = getModerationSettings(jid);
+  const botAdmin = await isBotAdmin(sock, jid);
+
+  if (!botAdmin) return false;
+
+  if (settings.antilink && containsLink(text)) {
+    try {
+      await sock.sendMessage(jid, {
+        delete: msg.key
+      });
+    } catch (error) {
+      console.error("Anti-link error:", error.message);
+    }
+
+    return true;
+  }
+
+  if (settings.antispam && isSpam(jid, sender)) {
+    try {
+      await sock.sendMessage(jid, {
+        delete: msg.key
+      });
+    } catch (error) {
+      console.error("Anti-spam error:", error.message);
+    }
+
+    return true;
+  }
+
+  return false;
+}
+
+async function handleWelcome(sock, update) {
+  const { id, participants, action } = update;
+
+  if (!id || !id.endsWith("@g.us")) return;
+  if (!["add", "remove"].includes(action)) return;
+
+  const settings = getChatSettings(id);
+  const enabled = action === "add" ? settings.welcome : settings.goodbye;
+
+  if (!enabled) return;
+
+  try {
+    const metadata = await sock.groupMetadata(id);
+    const users = participants || [];
+
+    for (const user of users) {
+      const mention = `@${user.split("@")[0].split(":")[0]}`;
+
+      const template = action === "add"
+        ? settings.welcomeMessage || "👋 Welcome {user} to {group}!"
+        : settings.goodbyeMessage || "👋 Goodbye {user}!";
+
+      const output = template
+        .replace(/\{user\}/gi, mention)
+        .replace(/\{group\}/gi, metadata.subject || "the group");
+
+      await sock.sendMessage(id, {
+        text: output,
+        mentions: [user]
+      });
+    }
+  } catch (error) {
+    console.error("Welcome event error:", error.message);
+  }
 }
 
 async function handleMessages(sock, messages) {
@@ -94,11 +232,32 @@ async function handleMessages(sock, messages) {
     if (!msg.message || msg.key?.fromMe) continue;
 
     const jid = msg.key?.remoteJid;
+
     if (!jid || jid === "status@broadcast") continue;
 
     const text = getMessageText(msg);
-    const prefix = config.PREFIX || ".";
+    const settings = getChatSettings(jid);
 
+    // Automatic read
+    if (settings.autoread) {
+      try {
+        await sock.readMessages([msg.key]);
+      } catch {}
+    }
+
+    // Automatic typing
+    if (settings.autotyping) {
+      try {
+        await sock.sendPresenceUpdate("composing", jid);
+      } catch {}
+    }
+
+    // Group moderation
+    if (text && await handleModeration(sock, msg, text)) {
+      continue;
+    }
+
+    const prefix = config.PREFIX || ".";
     if (!text.startsWith(prefix)) continue;
 
     const args = text.slice(prefix.length).trim().split(/\s+/);
@@ -138,9 +297,16 @@ async function handleMessages(sock, messages) {
       });
     } catch (error) {
       console.error(`Command ${name} error:`, error);
+
       await sock.sendMessage(jid, {
         text: "❌ Something went wrong while running that command."
       }, { quoted: msg }).catch(() => {});
+    } finally {
+      if (settings.autotyping) {
+        try {
+          await sock.sendPresenceUpdate("paused", jid);
+        } catch {}
+      }
     }
   }
 }
@@ -179,10 +345,19 @@ async function startSocket(number, attempt, state, saveCreds) {
 
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
     if (type !== "notify") return;
-    await handleMessages(sock, messages);
+
+    try {
+      await handleMessages(sock, messages);
+    } catch (error) {
+      console.error("Message event error:", error);
+    }
   });
 
-  sock.ev.on("connection.update", async (update) => {
+  sock.ev.on("group-participants.update", async update => {
+    await handleWelcome(sock, update);
+  });
+
+  sock.ev.on("connection.update", async update => {
     if (attempt.cancelled) return;
 
     const { qr, connection, lastDisconnect } = update;
