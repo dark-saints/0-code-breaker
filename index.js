@@ -3,7 +3,9 @@ import express from "express";
 import pino from "pino";
 import fs from "fs";
 import path from "path";
+import { randomUUID } from "crypto";
 import { fileURLToPath } from "url";
+
 import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason
@@ -16,8 +18,8 @@ const app = express();
 const PORT = Number(process.env.PORT || process.env.SERVER_PORT || 20367);
 const SESSION_DIR = path.join(__dirname, "sessions");
 
-const pendingAttempts = new Map();
-const activeSessions = new Map();
+const pending = new Map();
+const active = new Map();
 
 fs.mkdirSync(SESSION_DIR, { recursive: true });
 
@@ -28,15 +30,14 @@ app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
-async function cancelAttempt(number) {
-  const attempt = pendingAttempts.get(number);
+async function cancelPending(number) {
+  const attempt = pending.get(number);
   if (!attempt) return;
 
   attempt.cancelled = true;
-  clearTimeout(attempt.startTimer);
-  clearTimeout(attempt.expiryTimer);
+  pending.delete(number);
 
-  pendingAttempts.delete(number);
+  if (attempt.timer) clearTimeout(attempt.timer);
 
   if (attempt.sock) {
     try {
@@ -50,156 +51,176 @@ async function cancelAttempt(number) {
   });
 }
 
+async function startSocket(number, attempt) {
+  if (attempt.cancelled) return;
+
+  const { state, saveCreds } =
+    await useMultiFileAuthState(attempt.folder);
+
+  if (attempt.cancelled) return;
+
+  const sock = makeWASocket({
+    auth: state,
+    logger: pino({ level: "silent" }),
+    browser: ["CODE BREAKER", "Chrome", "1.0.0"]
+  });
+
+  attempt.sock = sock;
+
+  sock.ev.on("creds.update", saveCreds);
+
+  sock.ev.on("connection.update", async (update) => {
+    if (attempt.cancelled) return;
+
+    const { qr, connection, lastDisconnect } = update;
+
+    if (qr && !attempt.codeSent) {
+      attempt.codeSent = true;
+
+      try {
+        const code = await sock.requestPairingCode(number);
+
+        if (attempt.cancelled) return;
+
+        clearTimeout(attempt.timer);
+        attempt.resolve(code);
+
+        console.log("Pairing code generated.");
+      } catch (error) {
+        attempt.codeSent = false;
+        attempt.reject(error);
+      }
+    }
+
+    if (connection === "open") {
+      attempt.connected = true;
+      clearTimeout(attempt.timer);
+
+      if (pending.get(number) === attempt) {
+        pending.delete(number);
+      }
+
+      active.set(number, sock);
+
+      console.log("A CODE BREAKER user connected.");
+    }
+
+    if (connection === "close") {
+      const status =
+        lastDisconnect?.error?.output?.statusCode;
+
+      if (active.get(number) === sock) {
+        active.delete(number);
+      }
+
+      if (attempt.cancelled) return;
+
+      if (status === DisconnectReason.loggedOut) {
+        pending.delete(number);
+        await fs.promises.rm(attempt.folder, {
+          recursive: true,
+          force: true
+        });
+        console.log("WhatsApp session logged out.");
+        return;
+      }
+
+      if (attempt.connected || attempt.codeSent) {
+        console.log("Reconnecting WhatsApp session...");
+
+        setTimeout(() => {
+          if (!attempt.cancelled) {
+            startSocket(number, attempt).catch(console.error);
+          }
+        }, status === DisconnectReason.restartRequired ? 1000 : 3000);
+
+        return;
+      }
+
+      attempt.reject(new Error("WhatsApp connection closed."));
+    }
+  });
+}
+
 async function createPairing(number) {
-  if (activeSessions.has(number)) {
+  if (active.has(number)) {
     throw new Error("This number is already connected.");
   }
 
-  await cancelAttempt(number);
+  await cancelPending(number);
 
-  const folder = path.join(SESSION_DIR, number);
+  const folder = path.join(
+    SESSION_DIR,
+    `${number}-${randomUUID()}`
+  );
 
   const attempt = {
     folder,
     sock: null,
+    timer: null,
     cancelled: false,
-    startTimer: null,
-    expiryTimer: null,
-    connected: false
+    codeSent: false,
+    connected: false,
+    resolve: null,
+    reject: null
   };
 
-  pendingAttempts.set(number, attempt);
+  pending.set(number, attempt);
 
-  try {
-    const { state, saveCreds } =
-      await useMultiFileAuthState(folder);
+  return new Promise(async (resolve, reject) => {
+    attempt.resolve = resolve;
+    attempt.reject = reject;
 
-    if (attempt.cancelled) {
-      throw new Error("Pairing request replaced.");
-    }
+    attempt.timer = setTimeout(async () => {
+      if (attempt.cancelled || attempt.codeSent) return;
 
-    if (state.creds.registered) {
-      throw new Error("This number is already paired.");
-    }
+      attempt.cancelled = true;
 
-    const sock = makeWASocket({
-      auth: state,
-      logger: pino({ level: "silent" }),
-      browser: ["CODE BREAKER", "Chrome", "1.0.0"]
-    });
+      if (pending.get(number) === attempt) {
+        pending.delete(number);
+      }
 
-    attempt.sock = sock;
-    sock.ev.on("creds.update", saveCreds);
+      if (attempt.sock) {
+        try {
+          attempt.sock.end(undefined);
+        } catch {}
+      }
 
-    return await new Promise((resolve, reject) => {
-      let codeSent = false;
-      let settled = false;
-
-      const fail = (message) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(attempt.startTimer);
-        clearTimeout(attempt.expiryTimer);
-
-        if (pendingAttempts.get(number) === attempt) {
-          pendingAttempts.delete(number);
-        }
-
-        reject(new Error(message));
-      };
-
-      attempt.startTimer = setTimeout(() => {
-        if (!codeSent) {
-          fail("Pairing code request timed out.");
-          sock.end(undefined);
-        }
-      }, 60000);
-
-      sock.ev.on(
-        "connection.update",
-        async ({ qr, connection, lastDisconnect }) => {
-          if (attempt.cancelled) return;
-
-          if (qr && !codeSent) {
-            try {
-              const code = await sock.requestPairingCode(number);
-
-              if (attempt.cancelled) return;
-
-              codeSent = true;
-              settled = true;
-              clearTimeout(attempt.startTimer);
-
-              attempt.expiryTimer = setTimeout(async () => {
-                if (!attempt.connected) {
-                  await cancelAttempt(number);
-                  console.log("Pairing code expired for a pending attempt.");
-                }
-              }, 30000);
-
-              resolve(code);
-            } catch (error) {
-              fail(error.message);
-              sock.end(undefined);
-            }
-          }
-
-          if (connection === "open") {
-            attempt.connected = true;
-            clearTimeout(attempt.startTimer);
-            clearTimeout(attempt.expiryTimer);
-
-            if (pendingAttempts.get(number) === attempt) {
-              pendingAttempts.delete(number);
-            }
-
-            activeSessions.set(number, sock);
-            console.log("A CODE BREAKER user connected.");
-          }
-
-          if (connection === "close") {
-            const status =
-              lastDisconnect?.error?.output?.statusCode;
-
-            clearTimeout(attempt.startTimer);
-            clearTimeout(attempt.expiryTimer);
-
-            if (pendingAttempts.get(number) === attempt) {
-              pendingAttempts.delete(number);
-            }
-
-            if (activeSessions.get(number) === sock) {
-              activeSessions.delete(number);
-            }
-
-            if (!codeSent) {
-              fail("WhatsApp connection closed.");
-            }
-
-            if (status === DisconnectReason.loggedOut) {
-              await fs.promises.rm(folder, {
-                recursive: true,
-                force: true
-              });
-            }
-          }
-        }
-      );
-    });
-  } catch (error) {
-    if (pendingAttempts.get(number) === attempt) {
-      pendingAttempts.delete(number);
-    }
-
-    if (!attempt.connected) {
       await fs.promises.rm(folder, {
         recursive: true,
         force: true
       });
-    }
 
-    throw error;
-  }
+      reject(new Error("Pairing request timed out. Try again."));
+    }, 60000);
+
+    try {
+      const { state } = await useMultiFileAuthState(folder);
+
+      if (attempt.cancelled) return;
+
+      if (state.creds.registered) {
+        throw new Error("This number already has a saved session.");
+      }
+
+      await startSocket(number, attempt);
+    } catch (error) {
+      clearTimeout(attempt.timer);
+
+      if (pending.get(number) === attempt) {
+        pending.delete(number);
+      }
+
+      attempt.cancelled = true;
+
+      await fs.promises.rm(folder, {
+        recursive: true,
+        force: true
+      });
+
+      reject(error);
+    }
+  });
 }
 
 app.post("/pair", async (req, res) => {
@@ -211,7 +232,7 @@ app.post("/pair", async (req, res) => {
     });
   }
 
-  if (activeSessions.has(number)) {
+  if (active.has(number)) {
     return res.status(409).json({
       error: "This number is already connected."
     });
@@ -228,7 +249,7 @@ app.post("/pair", async (req, res) => {
     console.error("Pairing error:", error.message);
 
     return res.status(500).json({
-      error: error.message
+      error: error.message || "Pairing failed. Try again."
     });
   }
 });
