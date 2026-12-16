@@ -1,4 +1,3 @@
-
 export default {
   BOT_NAME: "𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ",
   PREFIX: ".",
@@ -9,7 +8,7 @@ export default {
 
   CHANNEL: {
     NAME: "𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ",
-    JID: "1203634343928485564@newsletter",
+    JID: "120363433928485564@newsletter",
     LINK: "https://whatsapp.com/channel/0029Vb8qRbtIt5s5QgWtC23j"
   },
 
