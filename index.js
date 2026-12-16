@@ -1,3 +1,4 @@
+
 import express from "express";
 import pino from "pino";
 import fs from "fs";
@@ -12,7 +13,11 @@ import makeWASocket, {
 
 import config from "./config.js";
 import { getCommand } from "./commands.js";
-import { getData } from "./lib/database.js";
+import {
+  getData,
+  getBotOwner,
+  setBotOwner
+} from "./lib/database.js";
 import { getMessageText, getSender } from "./lib/functions.js";
 
 import { registerAdminCommands } from "./commands/admin.js";
@@ -82,15 +87,72 @@ registerToolsCommands();
 registerUtilityCommands();
 registerWelcomeCommands();
 
-function isOwner(message) {
-  const owner = String(config.OWNER_NUMBER || "").replace(/\D/g, "");
-
-  const sender = getSender(message)
+// Extract a phone number from a WhatsApp JID
+function normalizeNumber(value) {
+  return String(value || "")
     .split("@")[0]
     .split(":")[0]
     .replace(/\D/g, "");
+}
 
-  return Boolean(owner && sender === owner);
+// Register the first linked WhatsApp account as owner.
+// An existing owner is never overwritten by another pairing.
+function registerLinkedOwner(sock) {
+  try {
+    const linkedJid = sock.user?.id;
+    const linkedNumber = normalizeNumber(linkedJid);
+
+    if (!linkedNumber) {
+      console.log("Could not read the linked WhatsApp number.");
+      return;
+    }
+
+    const existingOwner = getBotOwner();
+    const configuredOwner = normalizeNumber(config.OWNER_NUMBER);
+
+    if (!existingOwner?.number && !configuredOwner) {
+      setBotOwner({
+        number: linkedNumber,
+        name: "Bot Owner",
+        jid: linkedJid
+      });
+
+      console.log("Linked WhatsApp account registered as bot owner.");
+    }
+  } catch (error) {
+    console.error("Owner registration error:", error.message);
+  }
+}
+
+// Check whether a message belongs to the official owner
+function isOwner(message, sock) {
+  const savedOwner = getBotOwner();
+  const ownerNumber = normalizeNumber(
+    savedOwner?.number || config.OWNER_NUMBER
+  );
+
+  if (!ownerNumber) return false;
+
+  const linkedNumber = normalizeNumber(sock?.user?.id);
+
+  // Only the officially linked owner account can use its own messages.
+  if (message?.key?.fromMe && linkedNumber === ownerNumber) {
+    return true;
+  }
+
+  const key = message?.key || {};
+
+  const possibleSenders = [
+    getSender(message),
+    key.participant,
+    key.participantAlt,
+    key.remoteJidAlt,
+    key.remoteJid
+  ];
+
+  return possibleSenders.some(
+    sender => normalizeNumber(sender) === ownerNumber
+  );
 }
 
 function getChatSettings(jid) {
@@ -231,7 +293,8 @@ async function handleWelcome(sock, update) {
 
 async function handleMessages(sock, messages) {
   for (const msg of messages) {
-    if (!msg.message || msg.key?.fromMe) continue;
+    // Do not skip messages sent by the linked owner.
+    if (!msg.message) continue;
 
     const jid = msg.key?.remoteJid;
 
@@ -269,7 +332,7 @@ async function handleMessages(sock, messages) {
 
     if (!command) continue;
 
-    const owner = isOwner(msg);
+    const owner = isOwner(msg, sock);
     const mode = getData("botMode", config.MODE);
 
     if (mode === "private" && !owner) continue;
@@ -429,6 +492,9 @@ async function startSocket(number, attempt, state, saveCreds) {
       }
 
       active.set(number, sock);
+
+      // Register the first linked account as the official owner.
+      registerLinkedOwner(sock);
 
       console.log(`${config.BOT_NAME} connected successfully.`);
     }
