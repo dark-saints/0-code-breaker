@@ -12,7 +12,32 @@ import makeWASocket, {
 } from "baileys";
 
 import config from "./config.js";
-import commands, { getCommand } from "./commands.js";
+import { getCommand } from "./commands.js";
+import { getData } from "./lib/database.js";
+import { getMessageText, getSender } from "./lib/functions.js";
+
+import { registerAdminCommands } from "./commands/admin.js";
+import { registerAutomationCommands } from "./commands/automation.js";
+import { registerDownloadCommands } from "./commands/download.js";
+import { registerExtraCommands } from "./commands/extra.js";
+import { registerFunCommands } from "./commands/fun.js";
+import { registerGamesCommands } from "./commands/games.js";
+import { registerGeneralCommands } from "./commands/general.js";
+import { registerExtraGroupCommands } from "./commands/group-extra.js";
+import { registerGroupInfoCommands } from "./commands/group-info.js";
+import { registerGroupCommands } from "./commands/group.js";
+import { registerMediaEffectsCommands } from "./commands/media-effects.js";
+import { registerMediaCommands } from "./commands/media.js";
+import { registerModerationCommands } from "./commands/moderation.js";
+import { registerOwnerToolsCommands } from "./commands/owner-tools.js";
+import { registerOwnerCommands } from "./commands/owner.js";
+import { registerReactionCommands } from "./commands/reactions.js";
+import { registerSecurityCommands } from "./commands/security.js";
+import { registerSettingsCommands } from "./commands/settings.js";
+import { registerStatusCommands } from "./commands/status.js";
+import { registerToolsCommands } from "./commands/tools.js";
+import { registerUtilityCommands } from "./commands/utility.js";
+import { registerWelcomeCommands } from "./commands/welcome.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -33,59 +58,75 @@ app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
+// Register all command modules.
+// Welcome is registered after settings so its admin checks take priority.
+registerAdminCommands();
+registerAutomationCommands();
+registerDownloadCommands();
+registerExtraCommands();
+registerFunCommands();
+registerGamesCommands();
+registerGeneralCommands();
+registerExtraGroupCommands();
+registerGroupInfoCommands();
+registerGroupCommands();
+registerMediaEffectsCommands();
+registerMediaCommands();
+registerModerationCommands();
+registerOwnerToolsCommands();
+registerOwnerCommands();
+registerReactionCommands();
+registerSecurityCommands();
+registerSettingsCommands();
+registerStatusCommands();
+registerToolsCommands();
+registerUtilityCommands();
+registerWelcomeCommands();
+
+function isOwner(message) {
+  const owner = String(config.OWNER_NUMBER || "").replace(/\D/g, "");
+  const sender = getSender(message).split("@")[0].split(":")[0].replace(/\D/g, "");
+  return Boolean(owner && sender === owner);
+}
+
 async function handleMessages(sock, messages) {
   for (const msg of messages) {
-    if (!msg.message) continue;
+    if (!msg.message || msg.key?.fromMe) continue;
 
-    const jid = msg.key.remoteJid;
+    const jid = msg.key?.remoteJid;
     if (!jid || jid === "status@broadcast") continue;
 
-    const text =
-      msg.message.conversation ||
-      msg.message.extendedTextMessage?.text ||
-      "";
+    const text = getMessageText(msg);
+    const prefix = config.PREFIX || ".";
 
-    const prefix = config.PREFIX;
     if (!text.startsWith(prefix)) continue;
 
     const args = text.slice(prefix.length).trim().split(/\s+/);
     const name = (args.shift() || "").toLowerCase();
 
-    if (name === "getchanneljid") {
-      const link = args[0] || "";
-      const match = link.match(
-        /whatsapp\.com\/channel\/([A-Za-z0-9_-]+)/i
-      );
-
-      if (!match) {
-        await sock.sendMessage(jid, {
-          text: "Usage: .getchanneljid CHANNEL_LINK"
-        });
-        continue;
-      }
-
-      try {
-        const metadata = await sock.newsletterMetadata(
-          "invite",
-          match[1]
-        );
-
-        if (!metadata?.id) throw new Error("Channel ID unavailable");
-
-        await sock.sendMessage(jid, {
-          text: `CHANNEL JID FOUND\n\n${metadata.id}`
-        });
-      } catch (error) {
-        console.error("Channel lookup:", error.message);
-        await sock.sendMessage(jid, {
-          text: "Could not retrieve that channel JID."
-        });
-      }
-      continue;
-    }
+    if (!name) continue;
 
     const command = getCommand(name);
     if (!command) continue;
+
+    const owner = isOwner(msg);
+    const mode = getData("botMode", config.MODE);
+
+    if (mode === "private" && !owner) continue;
+
+    if (command.ownerOnly && !owner) {
+      await sock.sendMessage(jid, {
+        text: "⛔ This command is restricted to the bot owner."
+      }, { quoted: msg });
+      continue;
+    }
+
+    if (command.groupOnly && !jid.endsWith("@g.us")) {
+      await sock.sendMessage(jid, {
+        text: "This command only works in groups."
+      }, { quoted: msg });
+      continue;
+    }
 
     try {
       await command.handler({
@@ -96,7 +137,10 @@ async function handleMessages(sock, messages) {
         config
       });
     } catch (error) {
-      console.error(`Command ${name}:`, error);
+      console.error(`Command ${name} error:`, error);
+      await sock.sendMessage(jid, {
+        text: "❌ Something went wrong while running that command."
+      }, { quoted: msg }).catch(() => {});
     }
   }
 }
@@ -107,6 +151,7 @@ async function cancelPending(number) {
 
   attempt.cancelled = true;
   pending.delete(number);
+
   if (attempt.timer) clearTimeout(attempt.timer);
 
   try {
@@ -171,15 +216,20 @@ async function startSocket(number, attempt, state, saveCreds) {
     if (connection === "close") {
       const status = lastDisconnect?.error?.output?.statusCode;
 
-      if (active.get(number) === sock) active.delete(number);
+      if (active.get(number) === sock) {
+        active.delete(number);
+      }
+
       if (attempt.cancelled) return;
 
       if (status === DisconnectReason.loggedOut) {
         pending.delete(number);
+
         await fs.promises.rm(attempt.folder, {
           recursive: true,
           force: true
         });
+
         console.log("WhatsApp session logged out.");
         return;
       }
@@ -202,6 +252,7 @@ async function createPairing(number) {
   await cancelPending(number);
 
   const folder = path.join(SESSION_DIR, `${number}-${randomUUID()}`);
+
   const attempt = {
     folder,
     sock: null,
@@ -230,7 +281,10 @@ async function createPairing(number) {
         if (attempt.cancelled || attempt.connected) return;
 
         attempt.cancelled = true;
-        if (pending.get(number) === attempt) pending.delete(number);
+
+        if (pending.get(number) === attempt) {
+          pending.delete(number);
+        }
 
         try {
           attempt.sock?.end(undefined);
@@ -248,7 +302,10 @@ async function createPairing(number) {
     } catch (error) {
       clearTimeout(attempt.timer);
       attempt.cancelled = true;
-      if (pending.get(number) === attempt) pending.delete(number);
+
+      if (pending.get(number) === attempt) {
+        pending.delete(number);
+      }
 
       await fs.promises.rm(folder, {
         recursive: true,
@@ -280,6 +337,7 @@ app.post("/pair", async (req, res) => {
     res.json({ success: true, pairingCode: code });
   } catch (error) {
     console.error("Pairing error:", error.message);
+
     res.status(500).json({
       error: "Pairing failed. Please try again."
     });
