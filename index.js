@@ -30,6 +30,65 @@ app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
+// CHANNEL JID COMMAND
+async function handleMessages(sock, messages) {
+  for (const msg of messages) {
+    if (!msg.message || msg.key.fromMe) continue;
+
+    const jid = msg.key.remoteJid;
+
+    // Only accept commands in private chats
+    if (!jid || jid.endsWith("@g.us") ||
+        jid === "status@broadcast") continue;
+
+    const text =
+      msg.message.conversation ||
+      msg.message.extendedTextMessage?.text ||
+      "";
+
+    const match = text.trim().match(
+      /^\.getchanneljid\s+(https?:\/\/)?(www\.)?whatsapp\.com\/channel\/([A-Za-z0-9_-]+)/i
+    );
+
+    if (!match) continue;
+
+    const inviteCode = match[3];
+
+    try {
+      const metadata = await sock.newsletterMetadata(
+        "invite",
+        inviteCode
+      );
+
+      if (!metadata?.id) {
+        await sock.sendMessage(jid, {
+          text: "Channel JID could not be found."
+        });
+        continue;
+      }
+
+      await sock.sendMessage(jid, {
+        text:
+          "╭━━〔 CODE BREAKER 〕━━╮\n" +
+          "┃ CHANNEL JID FOUND\n" +
+          "┃\n" +
+          `┃ ${metadata.id}\n` +
+          "┃\n" +
+          "╰━━━━━━━━━━━━━━━━━━╯"
+      });
+
+      console.log("Channel JID retrieved successfully.");
+
+    } catch (error) {
+      console.error("Channel lookup error:", error.message);
+
+      await sock.sendMessage(jid, {
+        text: "Channel lookup failed. Check the invite link and try again."
+      });
+    }
+  }
+}
+
 async function cancelPending(number) {
   const attempt = pending.get(number);
   if (!attempt) return;
@@ -68,6 +127,17 @@ async function startSocket(number, attempt) {
   attempt.sock = sock;
 
   sock.ev.on("creds.update", saveCreds);
+
+  // Listen for incoming WhatsApp messages
+  sock.ev.on("messages.upsert", async ({ messages, type }) => {
+    if (type !== "notify") return;
+
+    try {
+      await handleMessages(sock, messages);
+    } catch (error) {
+      console.error("Message handler error:", error.message);
+    }
+  });
 
   sock.ev.on("connection.update", async (update) => {
     if (attempt.cancelled) return;
@@ -117,10 +187,12 @@ async function startSocket(number, attempt) {
 
       if (status === DisconnectReason.loggedOut) {
         pending.delete(number);
+
         await fs.promises.rm(attempt.folder, {
           recursive: true,
           force: true
         });
+
         console.log("WhatsApp session logged out.");
         return;
       }
