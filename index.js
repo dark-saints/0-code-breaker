@@ -97,7 +97,7 @@ const question = (text) => {
 // ── Built-in pairing website (uses the same WhatsApp socket as the bot) ──
 const sessionSockets = new Map(); // session directory -> connected socket
 const pairingRequests = new Map(); // number -> in-flight request
-const SESSIONS_DIR = path.join(process.cwd(), 'sessions');
+const SESSIONS_DIR = path.resolve(process.env.SESSION_STORE_PATH || path.join(process.cwd(), 'sessions'));
 if (!fs.existsSync(SESSIONS_DIR)) fs.mkdirSync(SESSIONS_DIR, { recursive: true });
 
 const pairingPage = `<!doctype html>
