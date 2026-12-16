@@ -24,7 +24,7 @@ const settings = {
   maxStoreMessages: 20,
   storeWriteInterval: 10000,
   description: `${BRAND.name} — Next-Generation WhatsApp Bot for groups, media, AI & automation.`,
-  version: '4.1.0',
+  version: '5.0.0',
   botPrefix: process.env.PREFIX || '.',
   devNumber: BRAND.devNumber,
   expiration: BRAND.expiration,

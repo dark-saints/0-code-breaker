@@ -95,9 +95,10 @@ const question = (text) => {
 }
 
 // ── Built-in pairing website (uses the same WhatsApp socket as the bot) ──
-let activePairingSocket = null;
-let pairingRequestInProgress = false;
-let lastPairRequestAt = 0;
+const sessionSockets = new Map(); // session directory -> connected socket
+const pairingRequests = new Map(); // number -> in-flight request
+const SESSIONS_DIR = path.join(process.cwd(), 'sessions');
+if (!fs.existsSync(SESSIONS_DIR)) fs.mkdirSync(SESSIONS_DIR, { recursive: true });
 
 const pairingPage = `<!doctype html>
 <html lang="en">
@@ -152,14 +153,25 @@ const pairingServer = require('http').createServer(async (req, res) => {
             if (number.length < 8 || number.length > 15 || !Phone('+' + number).isValid()) {
                 return send(400, JSON.stringify({error:'Enter a valid WhatsApp number with country code.'}));
             }
-            if (!activePairingSocket || activePairingSocket.authState?.creds?.registered) {
-                return send(503, JSON.stringify({error:'Pairing is unavailable. The bot is starting, or this session is already linked.'}));
+            if (pairingRequests.has(number)) {
+                return send(429, JSON.stringify({error:'A pairing code is already being prepared for this number.'}));
             }
-            pairingRequestInProgress = true;
-            lastPairRequestAt = Date.now();
-            const code = await activePairingSocket.requestPairingCode(number);
-            if (!code) throw new Error('WhatsApp did not return a pairing code.');
-            return send(200, JSON.stringify({code:String(code).match(/.{1,4}/g)?.join('-') || code}));
+            const sessionDir = path.join(SESSIONS_DIR, number);
+            const existing = sessionSockets.get(sessionDir);
+            if (existing?.authState?.creds?.registered || existing?.user) {
+                return send(409, JSON.stringify({error:'This number is already linked. Use another number or remove its session first.'}));
+            }
+            pairingRequests.set(number, Date.now());
+            let socket = existing;
+            try {
+                if (!socket) socket = await startBot(sessionDir, true);
+                if (socket.authState?.creds?.registered) throw new Error('This session is already linked.');
+                const code = await socket.requestPairingCode(number);
+                if (!code) throw new Error('WhatsApp did not return a pairing code.');
+                return send(200, JSON.stringify({code:String(code).match(/.{1,4}/g)?.join('-') || code, session: number}));
+            } finally {
+                pairingRequests.delete(number);
+            }
         } catch (error) {
             console.error('[pairing website]', error?.message || error);
             return send(500, JSON.stringify({error:'Pairing code could not be generated. Please try again shortly.'}));
@@ -174,7 +186,7 @@ pairingServer.listen(PAIRING_PORT, '0.0.0.0', () => {
 });
 
 
-async function startBot() {
+async function startBot(sessionDir = './session', isPairingSession = false) {
     try {
         // Bot expiry check (BOT_EXPIRATION_DATE, format dd/mm/yyyy)
         {
@@ -188,9 +200,9 @@ async function startBot() {
             }
         }
         let { version, isLatest } = await fetchLatestBaileysVersion()
-        // Load session from SESSION_ID / SESSION env when no local session exists
-        loadSessionFromEnv();
-        const { state, saveCreds } = await useMultiFileAuthState(`./session`)
+        // SESSION_ID is only for the legacy/default bot session. Web pairing uses an isolated folder per number.
+        if (sessionDir === './session') loadSessionFromEnv();
+        const { state, saveCreds } = await useMultiFileAuthState(sessionDir)
         const msgRetryCounterCache = new NodeCache()
 
         const breaker = makeWASocket({
@@ -216,8 +228,11 @@ async function startBot() {
             keepAliveIntervalMs: 10000,
         })
 
-        // Save credentials when they update
-        activePairingSocket = breaker;
+        // Save credentials and register this isolated tenant socket.
+        breaker.sessionDir = sessionDir;
+        breaker.isPairingSession = isPairingSession;
+        breaker.authState = { creds: state.creds };
+        sessionSockets.set(sessionDir, breaker);
         breaker.ev.on('creds.update', saveCreds)
 
     store.bind(breaker.ev)
@@ -407,7 +422,8 @@ async function startBot() {
 
             if (isLoggedOut) {
                 try {
-                    rmSync('./session', { recursive: true, force: true })
+                    rmSync(sessionDir, { recursive: true, force: true })
+                    sessionSockets.delete(sessionDir)
                     console.log(chalk.yellow('Session folder deleted. Please re-authenticate.'))
                 } catch (error) {
                     console.error('Error deleting session:', error)
@@ -419,7 +435,7 @@ async function startBot() {
             if (shouldReconnect) {
                 console.log(chalk.yellow('Reconnecting...'))
                 await delay(5000)
-                startBot()
+                startBot(sessionDir, isPairingSession)
             }
         }
     })
@@ -485,13 +501,14 @@ async function startBot() {
     } catch (error) {
         console.error('Error in startBot:', error)
         await delay(5000)
-        startBot()
+        startBot(sessionDir, isPairingSession)
     }
 }
 
 
-// Start the bot with error handling
-startBot().catch(error => {
+// Start existing default session only; new users create isolated sessions through /pair.
+const defaultCreds = path.join(process.cwd(), 'session', 'creds.json');
+if (fs.existsSync(defaultCreds)) startBot('./session').catch(error => {
     console.error('Fatal error:', error)
     process.exit(1)
 })

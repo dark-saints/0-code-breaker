@@ -1,6 +1,6 @@
 {
   "name": "ZeroCodeBreaker-MD",
-  "description": "𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ — Next-Generation WhatsApp Bot",
+  "description": "0% Code Breaker v5 — multi-number WhatsApp pairing bot",
   "keywords": [
     "whatsapp",
     "bot",
@@ -10,8 +10,8 @@
   "success_url": "/",
   "env": {
     "OWNER_NUMBER": {
-      "description": "Your WhatsApp number with country code (no + or spaces)",
-      "required": true
+      "description": "Optional legacy default session number. Most users should pair from the hosted website.",
+      "required": false
     },
     "BOT_OWNER": {
       "description": "Owner display name",
@@ -26,6 +26,11 @@
       "description": "GitHub repository for .repo / .github",
       "required": false,
       "value": "https://github.com/dark-saints/0-code-breaker"
+    },
+    "SESSION_STORE_PATH": {
+      "description": "Optional persistent path for multi-number sessions on non-Heroku hosts",
+      "required": false,
+      "value": "./sessions"
     }
   },
   "buildpacks": [

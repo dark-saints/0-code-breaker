@@ -1,7 +1,7 @@
 {
   "name": "zero-code-breaker-md",
-  "version": "4.1.0",
-  "description": "\ud835\udfce% C\u13be\u13a0\u13ac B\u13d2\u13ac\u13aa\u13e6\u13ac\u13d2 \u2014 Next-Generation WhatsApp Bot (groups, AI, media, downloader, automation)",
+  "version": "5.0.0",
+  "description": "𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ — Next-Generation WhatsApp Bot (groups, AI, media, downloader, automation)",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
@@ -23,7 +23,7 @@
     "md-bot",
     "zero-code-breaker"
   ],
-  "author": "\ud835\udfce% C\u13be\u13a0\u13ac B\u13d2\u13ac\u13aa\u13e6\u13ac\u13d2",
+  "author": "𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ",
   "license": "MIT",
   "dependencies": {
     "@adiwajshing/keyed-db": "^0.2.4",
@@ -66,7 +66,7 @@
     "ruhend-scraper": "^8.3.0",
     "safe-stable-stringify": "^2.5.0",
     "set-cookie": "^0.0.4",
-    "sharp": "^0.32.6",
+    "sharp": "^0.33.5",
     "tough-cookie": "^5.0.0",
     "translate-google-api": "^1.0.4",
     "ws": "^8.17.1",
@@ -77,10 +77,7 @@
     "yt-search": "^2.12.1",
     "ytdl-core": "^4.11.5"
   },
-  "overrides": {
-    "jimp": "^1.6.0"
-  },
   "engines": {
-    "node": ">=18.0.0"
+    "node": "20.x"
   }
 }

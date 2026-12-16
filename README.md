@@ -4,7 +4,7 @@
 
 # ⚡ 𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ
 
-**Next-Generation WhatsApp Bot** · Baileys v7 · 200+ commands · AI, downloads, stickers, moderation
+**v5 Multi-Number WhatsApp Bot** · Baileys v7 · 200+ commands · AI, downloads, stickers, moderation
 
 [![Deploy to Heroku](https://www.herokucdn.com/deploy/button.svg)](https://dashboard.heroku.com/new?template=https://github.com/dark-saints/0-code-breaker)
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/new/template?template=https://github.com/dark-saints/0-code-breaker)
@@ -33,7 +33,7 @@
 
 ## 🚀 Setup
 
-1. Click a deploy button above, **or** fork this repo and connect it to any Node.js host.
+1. Click a deploy button above, **or** fork this repo and connect it to any Node.js host. The public web page supports separate pairing sessions for many WhatsApp numbers.
 2. Add these config vars:
 
 | Variable | Description |
@@ -44,12 +44,16 @@
 | `TZ` | Timezone, e.g. `Africa/Nairobi` |
 | `REPO_URL` | `https://github.com/dark-saints/0-code-breaker` |
 
-3. Start it, then open your host URL (or the console log) to scan the QR / get a pairing code.
+3. Start it, open your host URL, enter a WhatsApp number, and generate its pairing code. Each linked number gets its own owner card and isolated session.
 4. Send `.menu` in WhatsApp.
 
-> **Heroku:** in *App connected to GitHub*, type `dark-saints/0-code-breaker` exactly. Do not use `ZeroCodeBreaker-MD` or `<YOUR-USERNAME>`. Heroku needs a card on file for web dynos.
+> **Heroku:** in *App connected to GitHub*, type `dark-saints/0-code-breaker` exactly. Do not use `ZeroCodeBreaker-MD` or `<YOUR-USERNAME>`. The app runs the pairing website as a web dyno. Heroku storage is temporary, so use a persistent host or external session storage for production.
 
 ---
+
+## 🔗 Multi-number pairing
+
+Open the deployed URL, enter a full WhatsApp number with country code, and tap **Generate Pairing Code**. On WhatsApp choose **Settings → Linked devices → Link a device → Link with phone number instead**. After connection, `.owner` returns that linked number and its WhatsApp profile name. Repeat for other numbers; each gets a separate session.
 
 ## 🖥️ Run locally
 
