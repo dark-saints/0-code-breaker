@@ -2,7 +2,7 @@
 {
   "name": "code-breaker",
   "version": "1.0.0",
-  "description": "CODE BREAKER WhatsApp Pairing Website",
+  "description": "CODE BREAKER WhatsApp Bot",
   "main": "index.js",
   "type": "module",
   "scripts": {
@@ -14,6 +14,7 @@
   "dependencies": {
     "baileys": "7.2.3",
     "express": "^4.21.2",
-    "pino": "^9.6.0"
+    "pino": "^9.6.0",
+    "sharp": "^0.34.5"
   }
 }
