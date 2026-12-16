@@ -1,18 +1,24 @@
 
 import { registerCommand } from "../commands.js";
 import { reply, getSender } from "../lib/functions.js";
-import { getData, setData } from "../lib/database.js";
+import {
+  getBotOwner,
+  updateBotOwnerName,
+  getData,
+  setData
+} from "../lib/database.js";
 
 export function registerOwnerToolsCommands() {
 
   function isOwner(message, config) {
-    const owner = (config.OWNER_NUMBER || "").replace(/\D/g, "");
+    const owner = getBotOwner();
+    const number = owner?.number || (config.OWNER_NUMBER || "").replace(/\D/g, "");
     const sender = getSender(message).split("@")[0].split(":")[0];
 
-    return Boolean(owner && sender === owner);
+    return Boolean(number && sender === number);
   }
 
-  registerCommand("setbotname", async ({ sock, jid, message, args, config }) => {
+  registerCommand("setownername", async ({ sock, jid, message, args, config }) => {
     if (!isOwner(message, config)) {
       return reply(sock, jid, "Owner only command.", message);
     }
@@ -20,14 +26,16 @@ export function registerOwnerToolsCommands() {
     const name = args.join(" ").trim();
 
     if (!name || name.length > 40) {
-      return reply(sock, jid, "Usage: .setbotname New Bot Name", message);
+      return reply(sock, jid, "Usage: .setownername Your Name", message);
     }
 
-    config.BOT_NAME = name;
-    setData("botName", name);
-
-    await reply(sock, jid, `✅ Bot name updated to:\n${name}`, message);
-  }, { ownerOnly: true, description: "Change the bot display name." });
+    try {
+      updateBotOwnerName(name);
+      await reply(sock, jid, `✅ Owner name updated to: ${name}`, message);
+    } catch (error) {
+      await reply(sock, jid, `❌ ${error.message}`, message);
+    }
+  }, { ownerOnly: true, description: "Set the bot owner's display name." });
 
   registerCommand("setversion", async ({ sock, jid, message, args, config }) => {
     if (!isOwner(message, config)) {
@@ -43,8 +51,8 @@ export function registerOwnerToolsCommands() {
     config.VERSION = version;
     setData("botVersion", version);
 
-    await reply(sock, jid, `✅ Version changed to ${version}.`, message);
-  }, { ownerOnly: true, description: "Update the bot version label." });
+    await reply(sock, jid, `✅ Version updated to ${version}.`, message);
+  }, { ownerOnly: true, description: "Update bot version." });
 
   registerCommand("setchannel", async ({ sock, jid, message, args, config }) => {
     if (!isOwner(message, config)) {
@@ -60,27 +68,29 @@ export function registerOwnerToolsCommands() {
     config.CHANNEL.LINK = link;
     setData("channelLink", link);
 
-    await reply(sock, jid, "✅ Official channel link updated.", message);
-  }, { ownerOnly: true, description: "Update the official WhatsApp channel link." });
+    await reply(sock, jid, "✅ Official channel updated.", message);
+  }, { ownerOnly: true, description: "Update official channel." });
 
   registerCommand("ownerdata", async ({ sock, jid, message, config }) => {
     if (!isOwner(message, config)) {
       return reply(sock, jid, "Owner only command.", message);
     }
 
-    await reply(
-      sock,
-      jid,
-      `👑 OWNER CONTROL PANEL
+    const owner = getBotOwner();
 
-Bot: ${config.BOT_NAME}
-Version: ${config.VERSION}
-Mode: ${config.MODE}
-Prefix: ${config.PREFIX}
-Owner configured: ${config.OWNER_NUMBER ? "YES" : "NO"}
-Channel: ${config.CHANNEL.LINK || "Not configured"}`,
+    await reply(sock, jid,
+      `╭━━〔 OWNER CONTROL 〕━━╮
+┃
+┃ Bot: ${config.BOT_NAME}
+┃ Owner: ${owner?.name || "Not registered"}
+┃ Number: ${owner?.number || "Not registered"}
+┃ Version: ${config.VERSION}
+┃ Mode: ${config.MODE}
+┃ Prefix: ${config.PREFIX}
+┃
+╰━━━━━━━━━━━━━━━━━━━━╯`,
       message
     );
-  }, { ownerOnly: true, description: "Show owner configuration information." });
+  }, { ownerOnly: true, description: "Show owner configuration." });
 
 }
