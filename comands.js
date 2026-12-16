@@ -1,18 +1,21 @@
-module.exports = {
-  ping: async (sock, jid) => {
-    await sock.sendMessage(jid, {
-      text: "Pong! ⚡ CODE BREAKER is online."
-    });
-  },
 
-  menu: async (sock, jid) => {
-    await sock.sendMessage(jid, {
-      text: `╭━━━〔 𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ 〕━━━╮
-┃
-┃ ⚡ .ping
-┃ 📜 .menu
-┃
-╰━━━━━━━━━━━━━━━━━━━━╯`
-    });
-  }
-};
+const commands = new Map();
+
+export function registerCommand(name, handler, options = {}) {
+  commands.set(name.toLowerCase(), {
+    handler,
+    ownerOnly: options.ownerOnly || false,
+    groupOnly: options.groupOnly || false,
+    description: options.description || "No description"
+  });
+}
+
+export function getCommand(name) {
+  return commands.get(name.toLowerCase());
+}
+
+export function getAllCommands() {
+  return [...commands.entries()];
+}
+
+export default commands;
