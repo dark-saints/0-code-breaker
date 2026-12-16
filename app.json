@@ -21,11 +21,31 @@
     "CHANNEL_LINK": {
       "description": "Your public WhatsApp channel invite link",
       "required": false
+    },
+    "REPO_URL": {
+      "description": "GitHub repository for .repo / .github",
+      "required": false,
+      "value": "https://github.com/dark-saints/0-code-breaker"
     }
   },
   "buildpacks": [
     {
       "url": "heroku/nodejs"
     }
-  ]
+  ],
+  "repository": "https://github.com/dark-saints/0-code-breaker",
+  "logo": "assets/bot_logo.png",
+  "website": "https://github.com/dark-saints/0-code-breaker",
+  "formation": {
+    "web": {
+      "quantity": 0,
+      "size": "eco",
+      "type": "web"
+    },
+    "worker": {
+      "quantity": 1,
+      "size": "eco",
+      "type": "worker"
+    }
+  }
 }
