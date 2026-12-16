@@ -1,0 +1,31 @@
+{
+  "name": "ZeroCodeBreaker-MD",
+  "description": "\ud835\udfce% C\u13be\u13a0\u13ac B\u13d2\u13ac\u13aa\u13e6\u13ac\u13d2 \u2014 Next-Generation WhatsApp Bot",
+  "keywords": [
+    "whatsapp",
+    "bot",
+    "baileys",
+    "md"
+  ],
+  "success_url": "/",
+  "env": {
+    "OWNER_NUMBER": {
+      "description": "Your WhatsApp number with country code (no + or spaces)",
+      "required": true
+    },
+    "BOT_OWNER": {
+      "description": "Owner display name",
+      "required": false,
+      "value": "Code Breaker"
+    },
+    "CHANNEL_LINK": {
+      "description": "Your public WhatsApp channel invite link",
+      "required": false
+    }
+  },
+  "buildpacks": [
+    {
+      "url": "heroku/nodejs"
+    }
+  ]
+}

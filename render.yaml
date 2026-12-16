@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: zero-code-breaker-md
+    env: node
+    plan: free
+    buildCommand: npm install --legacy-peer-deps
+    startCommand: node index.js
+    envVars:
+      - key: OWNER_NUMBER
+        sync: false
+      - key: BOT_OWNER
+        value: Code Breaker
+      - key: NODE_VERSION
+        value: 20.18.0
+      - key: TZ
+        value: Africa/Nairobi
