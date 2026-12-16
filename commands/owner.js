@@ -1,56 +1,58 @@
+
 import { registerCommand } from "../commands.js";
 import { reply, getSender } from "../lib/functions.js";
+import { getBotOwner } from "../lib/database.js";
 
 export function registerOwnerCommands() {
 
   function isOwner(message, config) {
-    const ownerNumber = (config.OWNER_NUMBER || "").replace(/\D/g, "");
+    const owner = getBotOwner();
+    const number = owner?.number || (config.OWNER_NUMBER || "").replace(/\D/g, "");
     const sender = getSender(message).split("@")[0].split(":")[0];
 
-    return Boolean(ownerNumber && sender === ownerNumber);
+    return Boolean(number && sender === number);
   }
 
   registerCommand("ownerhelp", async ({ sock, jid, message, config }) => {
     if (!isOwner(message, config)) {
-      return reply(sock, jid, "This command is for the bot owner only.", message);
+      return reply(sock, jid, "Owner only command.", message);
     }
 
-    await reply(
-      sock,
-      jid,
-      `👑 OWNER COMMANDS
-
-.setprefix <symbol>
-.broadcast <message>
-.ownerstatus
-
-Only the configured owner can use these commands.`,
-      message
-    );
+    await reply(sock, jid,
+`╭━━〔 OWNER COMMANDS 〕━━╮
+┃
+┃ .setownername
+┃ .setprefix
+┃ .setversion
+┃ .setchannel
+┃ .ownerdata
+┃ .ownerstatus
+┃ .broadcast
+┃
+╰━━━━━━━━━━━━━━━━━━━━╯`, message);
   }, { ownerOnly: true, description: "Show owner commands." });
 
   registerCommand("ownerstatus", async ({ sock, jid, message, config }) => {
     if (!isOwner(message, config)) {
-      return reply(sock, jid, "This command is for the bot owner only.", message);
+      return reply(sock, jid, "Owner only command.", message);
     }
 
-    await reply(
-      sock,
-      jid,
-      `👑 OWNER STATUS
+    const owner = getBotOwner();
 
-Bot: ${config.BOT_NAME}
-Version: ${config.VERSION}
-Prefix: ${config.PREFIX}
-Mode: ${config.MODE}
-Owner configured: ${config.OWNER_NUMBER ? "YES" : "NO"}`,
-      message
-    );
-  }, { ownerOnly: true, description: "Show private owner status." });
+    await reply(sock, jid,
+`╭━━〔 OWNER STATUS 〕━━╮
+┃ Owner: ${owner?.name || "Not registered"}
+┃ Number: ${owner?.number || "Not registered"}
+┃ Bot: ${config.BOT_NAME}
+┃ Version: ${config.VERSION}
+┃ Prefix: ${config.PREFIX}
+┃ Mode: ${config.MODE}
+╰━━━━━━━━━━━━━━━━━━━━╯`, message);
+  }, { ownerOnly: true, description: "Show owner status." });
 
   registerCommand("setprefix", async ({ sock, jid, message, args, config }) => {
     if (!isOwner(message, config)) {
-      return reply(sock, jid, "This command is for the bot owner only.", message);
+      return reply(sock, jid, "Owner only command.", message);
     }
 
     const prefix = args[0];
@@ -60,27 +62,21 @@ Owner configured: ${config.OWNER_NUMBER ? "YES" : "NO"}`,
     }
 
     config.PREFIX = prefix;
-
-    await reply(sock, jid, `✅ Prefix changed to: ${prefix}`, message);
-  }, { ownerOnly: true, description: "Change the bot command prefix." });
+    await reply(sock, jid, `✅ Prefix changed to ${prefix}`, message);
+  }, { ownerOnly: true, description: "Change command prefix." });
 
   registerCommand("broadcast", async ({ sock, jid, message, args, config }) => {
     if (!isOwner(message, config)) {
-      return reply(sock, jid, "This command is for the bot owner only.", message);
+      return reply(sock, jid, "Owner only command.", message);
     }
 
-    const announcement = args.join(" ").trim();
-
-    if (!announcement) {
+    if (!args.join(" ").trim()) {
       return reply(sock, jid, "Usage: .broadcast Your announcement", message);
     }
 
-    await reply(
-      sock,
-      jid,
-      "Broadcasting to every chat is not enabled in this build. Use an approved announcement channel instead.",
-      message
-    );
-  }, { ownerOnly: true, description: "Owner announcement command (broadcast disabled)." });
+    await reply(sock, jid,
+      "Broadcasting is disabled. Use the official channel for announcements.",
+      message);
+  }, { ownerOnly: true, description: "Owner announcement command." });
 
 }
