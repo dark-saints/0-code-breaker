@@ -3,13 +3,14 @@ import { registerCommand } from "../commands.js";
 import { reply, getSender } from "../lib/functions.js";
 import { getData, setData } from "../lib/database.js";
 
-const CHANNEL_LINK = "https://whatsapp.com/channel/0029Vb8qRbtIt5s5QgWtC23j";
-
 export function registerSettingsCommands() {
-
   function isOwner(message, config) {
-    const owner = (config.OWNER_NUMBER || "").replace(/\D/g, "");
-    const sender = getSender(message).split("@")[0].split(":")[0];
+    const owner = String(config.OWNER_NUMBER || "").replace(/\D/g, "");
+    const sender = getSender(message)
+      .split("@")[0]
+      .split(":")[0]
+      .replace(/\D/g, "");
+
     return Boolean(owner && sender === owner);
   }
 
@@ -25,7 +26,8 @@ export function registerSettingsCommands() {
     setData("chatSettings", settings);
   }
 
-  async function toggleSetting({ sock, jid, message, args }, key, title) {
+  async function toggleSetting(ctx, key, title) {
+    const { sock, jid, message, args } = ctx;
     const value = args[0]?.toLowerCase();
 
     if (!["on", "off"].includes(value)) {
@@ -50,16 +52,14 @@ export function registerSettingsCommands() {
 ┃
 ┃ Official WhatsApp Channel
 ┃
-┃ Get updates, new features,
-┃ announcements and bot news.
+┃ Updates, features and announcements.
 ┃
-┃ Join our official channel:
-┃ ${CHANNEL_LINK}
+┃ ${config.CHANNEL.LINK}
 ┃
 ╰━━━━━━━━━━━━━━━━━━━━╯`,
       message
     );
-  }, { description: "Get the official CODE BREAKER channel link." });
+  }, { description: "Get the official bot channel link." });
 
   registerCommand("settings", async ({ sock, jid, message, config }) => {
     const settings = getChatSettings(jid);
@@ -83,7 +83,7 @@ export function registerSettingsCommands() {
 ╰━━━━━━━━━━━━━━━━━━━━╯`,
       message
     );
-  }, { description: "Show this chat's bot settings." });
+  }, { description: "Show bot settings." });
 
   registerCommand("mode", async ({ sock, jid, message, args, config }) => {
     if (!isOwner(message, config)) {
@@ -100,34 +100,28 @@ export function registerSettingsCommands() {
     config.MODE = mode;
 
     await reply(sock, jid, `✅ Bot mode changed to ${mode.toUpperCase()}.`, message);
-  }, { ownerOnly: true, description: "Change public or private bot mode." });
+  }, {
+    ownerOnly: true,
+    description: "Change public or private bot mode."
+  });
 
-  registerCommand("autoread", async (ctx) => {
-    await toggleSetting(ctx, "autoread", "Auto Read");
-  }, { description: "Turn automatic message reading on or off." });
+  registerCommand("autoread", ctx =>
+    toggleSetting(ctx, "autoread", "Auto Read")
+  );
 
-  registerCommand("autotyping", async (ctx) => {
-    await toggleSetting(ctx, "autotyping", "Auto Typing");
-  }, { description: "Turn automatic typing indicator on or off." });
+  registerCommand("autotyping", ctx =>
+    toggleSetting(ctx, "autotyping", "Auto Typing")
+  );
 
-  registerCommand("autoreact", async (ctx) => {
-    await toggleSetting(ctx, "autoreact", "Auto React");
-  }, { description: "Turn automatic reactions on or off." });
+  registerCommand("autoreact", ctx =>
+    toggleSetting(ctx, "autoreact", "Auto React")
+  );
 
-  registerCommand("autostatus", async (ctx) => {
-    await toggleSetting(ctx, "autostatus", "Auto Status");
-  }, { description: "Turn automatic status viewing on or off." });
+  registerCommand("autostatus", ctx =>
+    toggleSetting(ctx, "autostatus", "Auto Status")
+  );
 
-  registerCommand("statusreact", async (ctx) => {
-    await toggleSetting(ctx, "statusreact", "Status React");
-  }, { description: "Turn automatic status reactions on or off." });
-
-  registerCommand("welcome", async (ctx) => {
-    await toggleSetting(ctx, "welcome", "Welcome Messages");
-  }, { description: "Enable or disable group welcome messages." });
-
-  registerCommand("goodbye", async (ctx) => {
-    await toggleSetting(ctx, "goodbye", "Goodbye Messages");
-  }, { description: "Enable or disable group goodbye messages." });
-
+  registerCommand("statusreact", ctx =>
+    toggleSetting(ctx, "statusreact", "Status React")
+  );
 }
