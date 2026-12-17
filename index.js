@@ -125,7 +125,7 @@ footer{text-align:center;color:#666;font-size:11px;margin-top:22px}
 const form=document.getElementById('pairForm'),btn=document.getElementById('submit'),statusBox=document.getElementById('status'),result=document.getElementById('result'),codeBox=document.getElementById('code');
 form.addEventListener('submit',async e=>{e.preventDefault();const number=document.getElementById('number').value.replace(/[^0-9]/g,'');if(number.length<8||number.length>15){statusBox.textContent='Enter a valid number with country code.';return}
 btn.disabled=true;btn.textContent='GENERATING…';statusBox.textContent='Connecting to WhatsApp…';result.style.display='none';
-try{const r=await fetch('/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({number})});const data=await r.json();if(!r.ok)throw new Error(data.error||'Could not generate code');codeBox.textContent=data.code;result.style.display='block';statusBox.textContent='Code generated. Complete linking in WhatsApp.'}
+try{const r=await fetch('/api/pair',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({number})});const text=await r.text();let data;try{data=JSON.parse(text)}catch(_){throw new Error('Pairing service returned an invalid response (HTTP '+r.status+'). Please try again.')}if(!r.ok)throw new Error(data.error||'Could not generate code');if(!data.code)throw new Error('Pairing service did not return a code.');codeBox.textContent=data.code;result.style.display='block';statusBox.textContent='Code generated. Complete linking in WhatsApp.'}
 catch(err){statusBox.textContent=err.message}finally{btn.disabled=false;btn.textContent='GENERATE PAIRING CODE'}});
 document.getElementById('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(codeBox.textContent);statusBox.textContent='Code copied.'}catch(e){statusBox.textContent='Select and copy the code manually.'}});
 </script></body></html>`;
@@ -135,14 +135,12 @@ const pairingServer = require('http').createServer(async (req, res) => {
         res.writeHead(status, {'Content-Type': type, 'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff'});
         res.end(body);
     };
-    if (req.method === 'GET' && (req.url === '/' || req.url === '/pair')) {
+    const requestPath = new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname;
+    if (req.method === 'GET' && (requestPath === '/' || requestPath === '/pair')) {
         return send(200, pairingPage, 'text/html; charset=utf-8');
     }
-    if (req.method === 'GET' && req.url === '/health') return send(200, JSON.stringify({status:'ok'}));
-    if (req.method !== 'POST' || req.url !== '/pair') return send(404, JSON.stringify({error:'Not found'}));
-    if (pairingRequestInProgress || Date.now() - lastPairRequestAt < 15000) {
-        return send(429, JSON.stringify({error:'Please wait before requesting another code.'}));
-    }
+    if (req.method === 'GET' && requestPath === '/health') return send(200, JSON.stringify({status:'ok'}));
+    if (req.method !== 'POST' || (requestPath !== '/pair' && requestPath !== '/api/pair')) return send(404, JSON.stringify({error:'Not found'}));
     let raw = '';
     req.on('data', chunk => { raw += chunk; if (raw.length > 2048) req.destroy(); });
     req.on('end', async () => {
@@ -175,8 +173,6 @@ const pairingServer = require('http').createServer(async (req, res) => {
         } catch (error) {
             console.error('[pairing website]', error?.message || error);
             return send(500, JSON.stringify({error:'Pairing code could not be generated. Please try again shortly.'}));
-        } finally {
-            pairingRequestInProgress = false;
         }
     });
 });
