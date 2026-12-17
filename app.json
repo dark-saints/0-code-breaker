@@ -8,6 +8,8 @@
     "md"
   ],
   "success_url": "/",
+  "stack": "heroku-24",
+  "formation": { "web": { "quantity": 1, "size": "basic" } },
   "buildpacks": [
     {
       "url": "heroku/nodejs"

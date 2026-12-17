@@ -96,6 +96,7 @@ const question = (text) => {
 // ── Built-in pairing website (uses the same WhatsApp socket as the bot) ──
 const sessionSockets = new Map(); // session directory -> connected socket
 const pairingRequests = new Map(); // number -> in-flight request
+const reconnectingSessions = new Set();
 const SESSIONS_DIR = path.resolve(process.env.SESSION_STORE_PATH || path.join(process.cwd(), 'sessions'));
 if (!fs.existsSync(SESSIONS_DIR)) fs.mkdirSync(SESSIONS_DIR, { recursive: true });
 
@@ -417,10 +418,12 @@ async function startBot(sessionDir = './session', isPairingSession = false) {
                 return
             }
 
-            if (shouldReconnect) {
+            if (shouldReconnect && !reconnectingSessions.has(sessionDir)) {
+                reconnectingSessions.add(sessionDir)
                 console.log(chalk.yellow('Reconnecting...'))
                 await delay(5000)
-                startBot(sessionDir, isPairingSession)
+                try { await startBot(sessionDir, isPairingSession) }
+                finally { reconnectingSessions.delete(sessionDir) }
             }
         }
     })
@@ -491,12 +494,27 @@ async function startBot(sessionDir = './session', isPairingSession = false) {
 }
 
 
-// Start existing default session only; new users create isolated sessions through /pair.
-const defaultCreds = path.join(process.cwd(), 'session', 'creds.json');
-if (fs.existsSync(defaultCreds)) startBot('./session').catch(error => {
-    console.error('Fatal error:', error)
-    process.exit(1)
-})
+// Restore the default session and every persisted paired-number session after restart.
+// Heroku/local disk may still be ephemeral, but any sessions present on disk are now resumed.
+async function startPersistedSessions() {
+    const dirs = [];
+    const defaultCreds = path.join(process.cwd(), 'session', 'creds.json');
+    if (fs.existsSync(defaultCreds)) dirs.push('./session');
+    try {
+        for (const entry of fs.readdirSync(SESSIONS_DIR, { withFileTypes: true })) {
+            if (!entry.isDirectory() || !/^\d{8,15}$/.test(entry.name)) continue;
+            if (fs.existsSync(path.join(SESSIONS_DIR, entry.name, 'creds.json'))) {
+                dirs.push(path.join(SESSIONS_DIR, entry.name));
+            }
+        }
+    } catch (error) { console.error('[sessions] scan failed:', error.message); }
+    for (const dir of dirs) {
+        try { await startBot(dir, false); }
+        catch (error) { console.error('[sessions] failed to restore', dir, error.message); }
+    }
+    if (dirs.length) console.log(chalk.green(`✔ Restored ${dirs.length} persisted session${dirs.length === 1 ? '' : 's'}`));
+}
+startPersistedSessions().catch(error => console.error('[sessions] startup restore failed:', error));
 process.on('uncaughtException', (err) => {
     console.error('Uncaught Exception:', err)
 })
@@ -505,10 +523,4 @@ process.on('unhandledRejection', (err) => {
     console.error('Unhandled Rejection:', err)
 })
 
-let file = require.resolve(__filename)
-fs.watchFile(file, () => {
-    fs.unwatchFile(file)
-    console.log(chalk.redBright(`Update ${__filename}`))
-    delete require.cache[file]
-    require(file)
-})
+// Do not self-reload immutable production releases; Heroku/Render restarts the process on deploy.

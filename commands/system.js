@@ -34,10 +34,11 @@ const bad = (sock, chatId, message) => { reply(sock, chatId, message, '❌ This 
 
 /* ───────────────────────── session ID ───────────────────────── */
 
-function exportSessionId() {
+function exportSessionId(sessionDir = SESSION_FILE) {
     const files = {};
-    for (const f of fs.readdirSync(SESSION_FILE)) {
-        const full = path.join(SESSION_FILE, f);
+    if (!fs.existsSync(sessionDir)) throw new Error('No session files found');
+    for (const f of fs.readdirSync(sessionDir)) {
+        const full = path.join(sessionDir, f);
         if (fs.statSync(full).isFile() && f.endsWith('.json')) files[f] = fs.readFileSync(full).toString('base64');
     }
     if (!Object.keys(files).length) throw new Error('No session files found');
@@ -45,16 +46,16 @@ function exportSessionId() {
     return 'ZCB~' + gz.toString('base64');
 }
 
-function restoreSessionId(id) {
+function restoreSessionId(id, sessionDir = SESSION_FILE) {
     let raw = String(id || '').trim();
     if (raw.startsWith('ZCB~')) raw = raw.slice(4);
     const json = JSON.parse(zlib.gunzipSync(Buffer.from(raw, 'base64')).toString('utf8'));
     const files = json.files && typeof json.files === 'object' ? json.files : { 'creds.json': JSON.stringify(json) };
-    fs.rmSync(SESSION_FILE, { recursive: true, force: true });
-    fs.mkdirSync(SESSION_FILE, { recursive: true });
+    fs.rmSync(sessionDir, { recursive: true, force: true });
+    fs.mkdirSync(sessionDir, { recursive: true });
     for (const [name, b64] of Object.entries(files)) {
         if (!name.endsWith('.json') || name.includes('/') || name.includes('\\') || name.includes('..')) continue;
-        fs.writeFileSync(path.join(SESSION_FILE, name), Buffer.from(b64, 'base64'));
+        fs.writeFileSync(path.join(sessionDir, name), Buffer.from(b64, 'base64'));
     }
     return Object.keys(files).length;
 }
@@ -477,7 +478,7 @@ ${DIVIDER}
 
     if (cmd === 'getsession') {
         try {
-            const id = exportSessionId();
+            const id = exportSessionId(sock?.sessionDir || SESSION_FILE);
             return reply(sock, chatId, message, `🔑 *SESSION ID*\n${DIVIDER}\n\`\`\`${id}\`\`\`\n\n⚠️ Keep it private. Use it as SESSION_ID env.`), true;
         } catch (e) {
             return reply(sock, chatId, message, '❌ No session found. Pair the bot first.'), true;
@@ -488,7 +489,7 @@ ${DIVIDER}
         const id = args.join(' ').trim();
         if (!id) return reply(sock, chatId, message, `Usage: ${p}setsession <session-id>`), true;
         try {
-            const n = restoreSessionId(id);
+            const n = restoreSessionId(id, sock?.sessionDir || SESSION_FILE);
             await reply(sock, chatId, message, `✅ Session restored (${n} file(s)). Restarting…`);
             setTimeout(() => process.exit(1), 2000);
         } catch (e) {

@@ -29,7 +29,7 @@ async function clearSessionCommand(sock, chatId, msg) {
         }
 
         // Define session directory
-        const sessionDir = path.join(__dirname, '../session');
+        const sessionDir = path.resolve(sock?.sessionDir || path.join(__dirname, '../session'));
 
         if (!fs.existsSync(sessionDir)) {
             await sock.sendMessage(chatId, { 

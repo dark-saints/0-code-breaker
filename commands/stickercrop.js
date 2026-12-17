@@ -1,7 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
+const { spawn } = require('child_process')
+const ffmpegPath = require('ffmpeg-static');;
 const { downloadMediaMessage } = require('@whiskeysockets/baileys');
 const webp = require('node-webpmux');
 const sharp = require('sharp');
@@ -29,7 +30,7 @@ const getQuotedMessage = (message) =>
 
 function runFfmpeg(args) {
   return new Promise((resolve, reject) => {
-    const ff = spawn('ffmpeg', args, { windowsHide: true });
+    const ff = spawn(ffmpegPath || 'ffmpeg', args, { windowsHide: true });
     const logs = [];
     ff.stderr.on('data', (chunk) => logs.push(chunk));
     ff.on('error', reject);

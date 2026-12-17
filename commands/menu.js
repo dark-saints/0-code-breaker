@@ -14,13 +14,13 @@ const { runtime, formatBytes } = require('../lib/media');
 
 const CATEGORIES = [
     { key: 'general', aliases: ['general', 'main', 'core'], emoji: '💬', title: 'GENERAL', cmds: [
-        'menu', 'help', 'alive', 'ping', 'owner', 'dev', 'about', 'runtime', 'sys', 'channel', 'support', 'repo',
+        'menu', 'help', 'alive', 'ping', 'owner', 'dev', 'about', 'runtime', 'sys', 'channel', 'support', 'repo', 'bot', 'list', 'github',
         'fancy', 'encode', 'decode', 'binary', 'jid', 'url', 'ss', 'tts', 'trt', 'vv', 'vv2', 'quote', 'joke', 'fact',
-        'weather', 'news', 'lyrics', '8ball'
+        'weather', 'news', 'lyrics', '8ball', 'trt', 'ss', 'ssweb', 'screenshot'
     ] },
     { key: 'admin', aliases: ['admin', 'group', 'mod', 'moderation'], emoji: '🛡️', title: 'ADMIN', cmds: [
         'ban', 'unban', 'kick', 'promote', 'demote', 'mute', 'unmute', 'warn', 'warnings', 'warnlist', 'resetwarn',
-        'delete', 'tag', 'tagall', 'tagnotadmin', 'hidetag', 'clear', 'groupinfo', 'staff', 'topmembers', 'resetlink',
+        'delete', 'del', 'tag', 'tagall', 'tagnotadmin', 'hidetag', 'admins', 'listadmin', 'clear', 'groupinfo', 'staff', 'topmembers', 'resetlink',
         'setgname', 'setgdesc', 'setgpp', 'groupstatus'
     ] },
     { key: 'protect', aliases: ['protect', 'protection', 'security', 'anti'], emoji: '🔰', title: 'PROTECTION', cmds: [
@@ -34,11 +34,11 @@ const CATEGORIES = [
         'mention', 'setmention', 'notes', 'getsession', 'setsession', 'cleartmp', 'clearsession', 'restart', 'update', 'expiry'
     ] },
     { key: 'sticker', aliases: ['sticker', 'stk', 'image', 'img', 'media'], emoji: '🎨', title: 'STICKER', cmds: [
-        'sticker', 's', 'attp', 'take', 'tgsticker', 'crop', 'simage', 'toimg', 'tovn', 'toaudio', 'tovid',
-        'emojimix', 'removebg', 'remini', 'blur', 'upscale', 'meme', 'setcmd', 'stickercmds', 'delcmd', 'clearcmds', 'stickercmd'
+        'sticker', 's', 'attp', 'take', 'tg', 'tgsticker', 'telesticker', 'crop', 'simage', 'toimg', 'tovn', 'toaudio', 'tovid',
+        'emojimix', 'emix', 'removebg', 'remini', 'blur', 'upscale', 'meme', 'setcmd', 'stickercmds', 'delcmd', 'clearcmds', 'stickercmd'
     ] },
     { key: 'download', aliases: ['download', 'dl', 'downloader'], emoji: '📥', title: 'DOWNLOAD', cmds: [
-        'play', 'song', 'video', 'ytmp3', 'ytmp4', 'spotify', 'instagram', 'facebook', 'tiktok', 'twitter', 'igs', 'music', 'mp3'
+        'play', 'song', 'music', 'mp3', 'video', 'ytmp3', 'ytmp4', 'spotify', 'instagram', 'insta', 'facebook', 'fb', 'tiktok', 'twitter', 'x', 'xdl', 'twdl', 'igs', 'music', 'mp3'
     ] },
     { key: 'ai', aliases: ['ai', 'gpt', 'chat', 'smart'], emoji: '🤖', title: 'AI', cmds: [
         'ai', 'gpt', 'gemini', 'imagine', 'flux', 'sora', 'dalle'
@@ -51,7 +51,7 @@ const CATEGORIES = [
         'tictactoe', 'hangman', 'guess', 'trivia', 'answer', 'truth', 'dare'
     ] },
     { key: 'fun', aliases: ['fun', 'social', 'ship'], emoji: '🎉', title: 'FUN', cmds: [
-        'compliment', 'insult', 'flirt', 'shayari', 'roseday', 'goodnight', 'character', 'ship', 'simp', 'wasted', 'stupid'
+        'compliment', 'insult', 'flirt', 'shayari', 'shayri', 'roseday', 'goodnight', 'character', 'ship', 'simp', 'wasted', 'stupid'
     ] },
     { key: 'anime', aliases: ['anime', 'waifu', 'reaction'], emoji: '🌸', title: 'ANIME', cmds: [
         'hug', 'kiss', 'pat', 'cry', 'poke', 'nom', 'wink', 'facepalm', 'pies'
