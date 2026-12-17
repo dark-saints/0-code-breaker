@@ -8,31 +8,6 @@
     "md"
   ],
   "success_url": "/",
-  "env": {
-    "OWNER_NUMBER": {
-      "description": "Optional legacy default session number. Most users should pair from the hosted website.",
-      "required": false
-    },
-    "BOT_OWNER": {
-      "description": "Owner display name",
-      "required": false,
-      "value": "Code Breaker"
-    },
-    "CHANNEL_LINK": {
-      "description": "Your public WhatsApp channel invite link",
-      "required": false
-    },
-    "REPO_URL": {
-      "description": "GitHub repository for .repo / .github",
-      "required": false,
-      "value": "https://github.com/dark-saints/0-code-breaker"
-    },
-    "SESSION_STORE_PATH": {
-      "description": "Optional persistent path for multi-number sessions on non-Heroku hosts",
-      "required": false,
-      "value": "./sessions"
-    }
-  },
   "buildpacks": [
     {
       "url": "heroku/nodejs"
