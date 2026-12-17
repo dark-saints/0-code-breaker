@@ -10,7 +10,7 @@ const settings = {
 
   // ───────────── Owner ─────────────
   botOwner: process.env.OWNER_NAME || process.env.BOT_OWNER || 'Owner',   // Your name
-  ownerNumber: process.env.OWNER_NUMBER || '254794648028',  // country code, no + or spaces
+  ownerNumber: process.env.OWNER_NUMBER || '254782944849',  // country code, no + or spaces
 
   // ───────────── Newsletter / Channel ─────────────
   newsletterJid: BRAND.newsletterJid,        // 120363433928485564@newsletter
