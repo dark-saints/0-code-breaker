@@ -18,7 +18,6 @@ const FileType = require('file-type')
 const path = require('path')
 const axios = require('axios')
 const { handleMessages, handleGroupParticipantUpdate, handleStatus } = require('./main');
-const { handleAntibotDetection } = require('./commands/antibot');
 const PhoneNumber = require('awesome-phonenumber')
 const { imageToWebp, videoToWebp, writeExifImg, writeExifVid } = require('./lib/exif')
 const { smsg, isUrl, generateMessageTag, getBuffer, getSizeMedia, fetch, await, sleep, reSize } = require('./lib/myfunc')
@@ -250,16 +249,6 @@ async function startBot(sessionDir = './session', isPairingSession = false) {
                 const isGroup = mek.key?.remoteJid?.endsWith('@g.us')
                 if (!isGroup) return // Block DMs in private mode, but allow group messages
             }
-            // Antibot must run before BAE5 drop — those IDs are exactly other Baileys bots
-            if (mek.key?.remoteJid?.endsWith('@g.us') && !mek.key.fromMe) {
-                try {
-                    await handleAntibotDetection(breaker, mek)
-                } catch (abErr) {
-                    console.error('[antibot] upsert hook:', abErr?.message || abErr)
-                }
-            }
-            if (mek.key.id.startsWith('BAE5') && mek.key.id.length === 16) return
-
             // Clear message retry cache to prevent memory bloat
             if (breaker?.msgRetryCounterCache) {
                 breaker.msgRetryCounterCache.clear()

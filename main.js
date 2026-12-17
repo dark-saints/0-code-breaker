@@ -315,7 +315,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         // Check for bad words and antilink FIRST, before ANY other processing
         // Always run moderation in groups, regardless of mode
         if (isGroup) {
-            // Catch non-BAE5 bot IDs (3EB0 etc.) that weren't dropped in index.js
+            // Run optional anti-bot moderation once before command dispatch
             await handleAntibotDetection(sock, message);
             if (userMessage) {
                 await handleBadwordDetection(sock, chatId, message, userMessage, senderId);

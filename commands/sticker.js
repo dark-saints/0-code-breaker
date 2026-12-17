@@ -1,227 +1,117 @@
-const { downloadMediaMessage } = require('@whiskeysockets/baileys');
-const { exec } = require('child_process');
+const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
+const ffmpegPath = require('ffmpeg-static');
+const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const settings = require('../settings');
-const webp = require('node-webpmux');
 const crypto = require('crypto');
+const webp = require('node-webpmux');
+const settings = require('../settings');
+
+function runFfmpeg(args) {
+    return new Promise((resolve, reject) => {
+        execFile(ffmpegPath || 'ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', ...args], { maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
+            if (error) {
+                error.message = `${error.message}${stderr ? `: ${stderr.trim()}` : ''}`;
+                reject(error);
+            } else resolve();
+        });
+    });
+}
+
+async function streamToBuffer(stream) {
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+    return Buffer.concat(chunks);
+}
+
+function getTarget(message, chatId) {
+    const context = message?.message?.extendedTextMessage?.contextInfo;
+    if (!context?.quotedMessage) return message;
+    return {
+        key: { remoteJid: chatId, id: context.stanzaId, participant: context.participant, fromMe: false },
+        message: context.quotedMessage
+    };
+}
+
+function getMedia(target) {
+    const msg = target?.message || {};
+    if (msg.imageMessage) return { message: msg.imageMessage, type: 'image', animated: false };
+    if (msg.videoMessage) return { message: msg.videoMessage, type: 'video', animated: true };
+    if (msg.documentMessage) {
+        const media = msg.documentMessage;
+        const mime = String(media.mimetype || '').toLowerCase();
+        if (mime.startsWith('image/')) return { message: media, type: 'image', animated: mime.includes('gif') };
+        if (mime.startsWith('video/')) return { message: media, type: 'video', animated: true };
+    }
+    return null;
+}
+
+function makeExif() {
+    const attr = Buffer.from([0x49, 0x49, 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x41, 0x57, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x16, 0x00, 0x00, 0x00]);
+    const json = Buffer.from(JSON.stringify({
+        'sticker-pack-id': crypto.randomBytes(16).toString('hex'),
+        'sticker-pack-name': settings.packname || '0% Code Breaker',
+        'sticker-pack-publisher': settings.author || '0% Code Breaker',
+        emojis: ['🤖']
+    }));
+    const exif = Buffer.concat([attr, json]);
+    exif.writeUIntLE(json.length, 14, 4);
+    return exif;
+}
+
+async function addExif(buffer) {
+    const image = new webp.Image();
+    await image.load(buffer);
+    image.exif = makeExif();
+    return image.save(null);
+}
+
+async function convertToSticker(input, animated, tmpDir) {
+    const stamp = `${process.pid}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const inputPath = path.join(tmpDir, `sticker_${stamp}.input`);
+    const outputPath = path.join(tmpDir, `sticker_${stamp}.webp`);
+    fs.writeFileSync(inputPath, input);
+    try {
+        const filter = animated
+            ? 'scale=512:512:force_original_aspect_ratio=decrease,fps=12,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=black@0'
+            : 'scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=black@0,format=yuva420p';
+        const args = animated
+            ? ['-i', inputPath, '-t', '3', '-vf', filter, '-an', '-c:v', 'libwebp', '-loop', '0', '-pix_fmt', 'yuva420p', '-quality', '55', '-compression_level', '6', outputPath]
+            : ['-i', inputPath, '-frames:v', '1', '-vf', filter, '-an', '-c:v', 'libwebp', '-lossless', '0', '-q:v', '75', outputPath];
+        await runFfmpeg(args);
+        if (!fs.existsSync(outputPath)) throw new Error('FFmpeg did not create a WebP file');
+        let result = await addExif(fs.readFileSync(outputPath));
+        if (animated && result.length > 950 * 1024) {
+            const compactPath = path.join(tmpDir, `sticker_${stamp}.compact.webp`);
+            await runFfmpeg(['-i', inputPath, '-t', '2', '-vf', 'scale=320:320:force_original_aspect_ratio=decrease,fps=8,pad=320:320:(ow-iw)/2:(oh-ih)/2:color=black@0', '-an', '-c:v', 'libwebp', '-loop', '0', '-pix_fmt', 'yuva420p', '-quality', '35', '-compression_level', '6', '-b:v', '90k', compactPath]);
+            if (fs.existsSync(compactPath)) result = await addExif(fs.readFileSync(compactPath));
+            try { fs.unlinkSync(compactPath); } catch (_) {}
+        }
+        return result;
+    } finally {
+        for (const file of [inputPath, outputPath]) {
+            try { fs.unlinkSync(file); } catch (_) {}
+        }
+    }
+}
 
 async function stickerCommand(sock, chatId, message) {
-    // The message that will be quoted in the reply.
-    const messageToQuote = message;
-    
-    // The message object that contains the media to be downloaded.
-    let targetMessage = message;
-
-    // If the message is a reply, the target media is in the quoted message.
-    if (message.message?.extendedTextMessage?.contextInfo?.quotedMessage) {
-        // We need to build a new message object for downloadMediaMessage to work correctly.
-        const quotedInfo = message.message.extendedTextMessage.contextInfo;
-        targetMessage = {
-            key: {
-                remoteJid: chatId,
-                id: quotedInfo.stanzaId,
-                participant: quotedInfo.participant
-            },
-            message: quotedInfo.quotedMessage
-        };
-    }
-
-    const mediaMessage = targetMessage.message?.imageMessage || targetMessage.message?.videoMessage || targetMessage.message?.documentMessage;
-
-    if (!mediaMessage) {
-        await sock.sendMessage(chatId, { 
-            text: 'Please reply to an image/video with .sticker, or send an image/video with .sticker as the caption.',
-            contextInfo: {
-                forwardingScore: 999,
-                isForwarded: true,
-                forwardedNewsletterMessageInfo: {
-                    newsletterJid: '120363433928485564@newsletter',
-                    newsletterName: '𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ',
-                    serverMessageId: -1
-                }
-            }
-        },{ quoted: messageToQuote });
+    const target = getTarget(message, chatId);
+    const media = getMedia(target);
+    if (!media) {
+        await sock.sendMessage(chatId, { text: 'Please reply to an image/video with .sticker, or send media with .sticker as the caption.' }, { quoted: message });
         return;
     }
-
     try {
-        const mediaBuffer = await downloadMediaMessage(targetMessage, 'buffer', {}, { 
-            logger: undefined, 
-            reuploadRequest: sock.updateMediaMessage 
-        });
-
-        if (!mediaBuffer) {
-            await sock.sendMessage(chatId, { 
-                text: 'Failed to download media. Please try again.',
-                contextInfo: {
-                    forwardingScore: 999,
-                    isForwarded: true,
-                    forwardedNewsletterMessageInfo: {
-                        newsletterJid: '120363433928485564@newsletter',
-                        newsletterName: '𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ',
-                        serverMessageId: -1
-                    }
-                }
-            });
-            return;
-        }
-
-        // Create temp directory if it doesn't exist
+        const input = await streamToBuffer(await downloadContentFromMessage(media.message, media.type));
+        if (!input.length) throw new Error('Downloaded media is empty');
         const tmpDir = path.join(process.cwd(), 'tmp');
-        if (!fs.existsSync(tmpDir)) {
-            fs.mkdirSync(tmpDir, { recursive: true });
-        }
-
-        // Generate temp file paths
-        const tempInput = path.join(tmpDir, `temp_${Date.now()}`);
-        const tempOutput = path.join(tmpDir, `sticker_${Date.now()}.webp`);
-
-        // Write media to temp file
-        fs.writeFileSync(tempInput, mediaBuffer);
-
-        // Check if media is animated (GIF or video)
-        const isAnimated = mediaMessage.mimetype?.includes('gif') || 
-                          mediaMessage.mimetype?.includes('video') || 
-                          mediaMessage.seconds > 0;
-
-        // Convert to WebP using ffmpeg with optimized settings for animated/non-animated
-        const ffmpegCommand = isAnimated
-            ? `ffmpeg -i "${tempInput}" -vf "scale=512:512:force_original_aspect_ratio=decrease,fps=15,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000" -c:v libwebp -preset default -loop 0 -vsync 0 -pix_fmt yuva420p -quality 75 -compression_level 6 "${tempOutput}"`
-            : `ffmpeg -i "${tempInput}" -vf "scale=512:512:force_original_aspect_ratio=decrease,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000" -c:v libwebp -preset default -loop 0 -vsync 0 -pix_fmt yuva420p -quality 75 -compression_level 6 "${tempOutput}"`;
-
-        await new Promise((resolve, reject) => {
-            exec(ffmpegCommand, (error) => {
-                if (error) {
-                    console.error('FFmpeg error:', error);
-                    reject(error);
-                } else resolve();
-            });
-        });
-
-        // Read the WebP file
-        let webpBuffer = fs.readFileSync(tempOutput);
-
-        // If animated and output is too large, re-encode with harsher settings similar to stickercrop
-        if (isAnimated && webpBuffer.length > 1000 * 1024) {
-            try {
-                const tempOutput2 = path.join(tmpDir, `sticker_fallback_${Date.now()}.webp`);
-                // Detect large source to decide compression level
-                const fileSizeKB = mediaBuffer.length / 1024;
-                const isLargeFile = fileSizeKB > 5000; // 5MB
-                const fallbackCmd = isLargeFile
-                    ? `ffmpeg -y -i "${tempInput}" -t 2 -vf "scale=512:512:force_original_aspect_ratio=decrease,fps=8,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000" -c:v libwebp -preset default -loop 0 -vsync 0 -pix_fmt yuva420p -quality 30 -compression_level 6 -b:v 100k -max_muxing_queue_size 1024 "${tempOutput2}"`
-                    : `ffmpeg -y -i "${tempInput}" -t 3 -vf "scale=512:512:force_original_aspect_ratio=decrease,fps=12,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000" -c:v libwebp -preset default -loop 0 -vsync 0 -pix_fmt yuva420p -quality 45 -compression_level 6 -b:v 150k -max_muxing_queue_size 1024 "${tempOutput2}"`;
-                await new Promise((resolve, reject) => {
-                    exec(fallbackCmd, (error) => error ? reject(error) : resolve());
-                });
-                if (fs.existsSync(tempOutput2)) {
-                    webpBuffer = fs.readFileSync(tempOutput2);
-                    try { fs.unlinkSync(tempOutput2); } catch {}
-                }
-            } catch {}
-        }
-        // Read the WebP file
-        webpBuffer = fs.readFileSync(tempOutput);
-
-        // If animated and output is too large, re-encode with harsher settings similar to stickercrop
-        if (isAnimated && webpBuffer.length > 1000 * 1024) {
-            try {
-                const tempOutput2 = path.join(tmpDir, `sticker_fallback_${Date.now()}.webp`);
-                // Detect large source to decide compression level
-                const fileSizeKB = mediaBuffer.length / 1024;
-                const isLargeFile = fileSizeKB > 5000; // 5MB
-                const fallbackCmd = isLargeFile
-                    ? `ffmpeg -y -i "${tempInput}" -t 2 -vf "scale=512:512:force_original_aspect_ratio=decrease,fps=8,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000" -c:v libwebp -preset default -loop 0 -vsync 0 -pix_fmt yuva420p -quality 30 -compression_level 6 -b:v 100k -max_muxing_queue_size 1024 "${tempOutput2}"`
-                    : `ffmpeg -y -i "${tempInput}" -t 3 -vf "scale=512:512:force_original_aspect_ratio=decrease,fps=12,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000" -c:v libwebp -preset default -loop 0 -vsync 0 -pix_fmt yuva420p -quality 45 -compression_level 6 -b:v 150k -max_muxing_queue_size 1024 "${tempOutput2}"`;
-                await new Promise((resolve, reject) => {
-                    exec(fallbackCmd, (error) => error ? reject(error) : resolve());
-                });
-                if (fs.existsSync(tempOutput2)) {
-                    webpBuffer = fs.readFileSync(tempOutput2);
-                    try { fs.unlinkSync(tempOutput2); } catch {}
-                }
-            } catch {}
-        }
-
-        // Add metadata using webpmux
-        const img = new webp.Image();
-        await img.load(webpBuffer);
-
-        // Create metadata
-        const json = {
-            'sticker-pack-id': crypto.randomBytes(32).toString('hex'),
-            'sticker-pack-name': settings.packname || 'CodeBreaker',
-            'emojis': ['🤖']
-        };
-
-        // Create exif buffer
-        const exifAttr = Buffer.from([0x49, 0x49, 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x41, 0x57, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x16, 0x00, 0x00, 0x00]);
-        const jsonBuffer = Buffer.from(JSON.stringify(json), 'utf8');
-        const exif = Buffer.concat([exifAttr, jsonBuffer]);
-        exif.writeUIntLE(jsonBuffer.length, 14, 4);
-
-        // Set the exif data
-        img.exif = exif;
-
-        // Get the final buffer with metadata
-        let finalBuffer = await img.save(null);
-
-        // Final safety: if still too large, make a tiny 320/256px pass
-        if (isAnimated && finalBuffer.length > 900 * 1024) {
-            try {
-                const tempOutput3 = path.join(tmpDir, `sticker_small_${Date.now()}.webp`);
-                const smallCmd = `ffmpeg -y -i "${tempInput}" -t 2 -vf "scale=320:320:force_original_aspect_ratio=decrease,fps=8,pad=320:320:(ow-iw)/2:(oh-ih)/2:color=#00000000" -c:v libwebp -preset default -loop 0 -vsync 0 -pix_fmt yuva420p -quality 30 -compression_level 6 -b:v 80k -max_muxing_queue_size 1024 "${tempOutput3}"`;
-                await new Promise((resolve, reject) => {
-                    exec(smallCmd, (error) => error ? reject(error) : resolve());
-                });
-                if (fs.existsSync(tempOutput3)) {
-                    const smallWebp = fs.readFileSync(tempOutput3);
-                    const img2 = new webp.Image();
-                    await img2.load(smallWebp);
-                    const json2 = {
-                        'sticker-pack-id': crypto.randomBytes(32).toString('hex'),
-                        'sticker-pack-name': settings.packname || 'CodeBreaker',
-                        'emojis': ['🤖']
-                    };
-                    const exifAttr2 = Buffer.from([0x49, 0x49, 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x41, 0x57, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x16, 0x00, 0x00, 0x00]);
-                    const jsonBuffer2 = Buffer.from(JSON.stringify(json2), 'utf8');
-                    const exif2 = Buffer.concat([exifAttr2, jsonBuffer2]);
-                    exif2.writeUIntLE(jsonBuffer2.length, 14, 4);
-                    img2.exif = exif2;
-                    finalBuffer = await img2.save(null);
-                    try { fs.unlinkSync(tempOutput3); } catch {}
-                }
-            } catch {}
-        }
-
-        // Send the sticker
-        await sock.sendMessage(chatId, { 
-            sticker: finalBuffer
-        },{ quoted: messageToQuote });
-
-        // Cleanup temp files
-        try {
-            fs.unlinkSync(tempInput);
-            fs.unlinkSync(tempOutput);
-        } catch (err) {
-            console.error('Error cleaning up temp files:', err);
-        }
-
+        fs.mkdirSync(tmpDir, { recursive: true });
+        const finalBuffer = await convertToSticker(input, media.animated, tmpDir);
+        await sock.sendMessage(chatId, { sticker: finalBuffer }, { quoted: message });
     } catch (error) {
-        console.error('Error in sticker command:', error);
-        await sock.sendMessage(chatId, { 
-            text: 'Failed to create sticker! Try again later.',
-            contextInfo: {
-                forwardingScore: 999,
-                isForwarded: true,
-                forwardedNewsletterMessageInfo: {
-                    newsletterJid: '120363433928485564@newsletter',
-                    newsletterName: '𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ',
-                    serverMessageId: -1
-                }
-            }
-        });
+        console.error('[sticker] conversion failed:', error?.stack || error);
+        await sock.sendMessage(chatId, { text: 'Failed to create sticker. Please try a smaller image/video and try again.' }, { quoted: message });
     }
 }
 
