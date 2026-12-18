@@ -1,37 +1,118 @@
 <div align="center">
 
-<img src="assets/bot_image_red.png" alt="0% Code Breaker bot artwork" width="650" />
+<img src="assets/bot_image_red.png" alt="0% Code Breaker — WhatsApp bot" width="720" />
 
-# 0% Code Breaker
+<br><br>
 
-**A WhatsApp bot built for pairing, deployment, and automation.**
+<img src="assets/bot_name_typing.svg" alt="0% Code Breaker" width="780" />
 
-[![Open Pairing Website](https://img.shields.io/badge/Pair%20a%20Device-25D366?style=for-the-badge&logo=whatsapp&logoColor=white)](https://updatedjunecodebreaker-ba69b26ed546.herokuapp.com/)
-[![Fork on GitHub](https://img.shields.io/badge/Fork%20Repository-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/dark-saints/0-code-breaker/fork)
-[![View Source](https://img.shields.io/badge/View%20Source-24292F?style=for-the-badge&logo=github&logoColor=white)](https://github.com/dark-saints/0-code-breaker)
+<br><br>
 
-### Deploy
+# THE NEXT GENERATION OF WHATSAPP AUTOMATION
 
-[![Heroku](https://img.shields.io/badge/Deploy%20to-Heroku-430098?style=for-the-badge&logo=heroku&logoColor=white)](https://dashboard.heroku.com/new?template=https://github.com/dark-saints/0-code-breaker)
-[![Railway](https://img.shields.io/badge/Deploy%20to-Railway-111111?style=for-the-badge&logo=railway&logoColor=white)](https://railway.com/new/template?template=https://github.com/dark-saints/0-code-breaker)
-[![Render](https://img.shields.io/badge/Deploy%20to-Render-46e3b7?style=for-the-badge&logo=render&logoColor=111111)](https://render.com/deploy?repo=https://github.com/dark-saints/0-code-breaker)
+**Pair your WhatsApp account. Connect your bot. Get started.**
 
 <br>
 
-**PAIR · DEPLOY · AUTOMATE**
+<a href="https://updatedjunecodebreaker-ba69b26ed546.herokuapp.com/">
+  <img src="https://img.shields.io/badge/⚡%20GET%20PAIRING%20CODE-FF1744?style=for-the-badge&labelColor=111111" alt="Get pairing code" />
+</a>
+
+<br><br>
+
+<a href="https://github.com/dark-saints/0-code-breaker">
+  <img src="https://img.shields.io/badge/OPEN%20SOURCE-181717?style=flat-square&logo=github&logoColor=white" alt="Open source on GitHub" />
+</a>
+&nbsp;
+<a href="https://github.com/dark-saints/0-code-breaker/fork">
+  <img src="https://img.shields.io/badge/MAKE%20IT%20YOURS-6C5CE7?style=flat-square&logo=github&logoColor=white" alt="Fork the repository" />
+</a>
+
+<br><br>
+
+### PAIR IN SECONDS · CONNECT YOUR BOT · TAKE CONTROL
 
 </div>
 
 ---
 
-## About
+## ⚡ Get connected
 
-**0% Code Breaker** is a WhatsApp bot project. Use the pairing website to connect a device, or deploy your own instance using one of the options above.
+Connect your WhatsApp account using a pairing code—no QR scan required.
 
-> Before deploying, review the project’s setup instructions and configure any required environment variables.
+### 01 · Open the pairing page
 
-## Quick Links
+Go to the **[0% Code Breaker Pairing Page](https://updatedjunecodebreaker-ba69b26ed546.herokuapp.com/)**.
 
-- [Pair a device](https://updatedjunecodebreaker-ba69b26ed546.herokuapp.com/)
-- [Fork the repository](https://github.com/dark-saints/0-code-breaker/fork)
-- [Browse the source code](https://github.com/dark-saints/0-code-breaker)
+### 02 · Enter your number
+
+Enter the WhatsApp phone number you want to pair, including your country code.
+
+### 03 · Get your pairing code
+
+Request a code from the page and follow the instructions shown there.
+
+### 04 · Link your device
+
+In WhatsApp, open **Linked devices → Link a device → Link with phone number instead**. Enter the pairing code when prompted.
+
+### 05 · Keep your bot connected
+
+Once pairing is complete, follow the project’s setup instructions to keep your bot running.
+
+> **Keep your pairing code private.** Anyone who gets access to it may be able to link a device to your WhatsApp account.
+
+---
+
+## 🎬 See it in action
+
+Add a short screen recording here to show the pairing flow and the bot working:
+
+<div align="center">
+
+<!-- Replace this with your demo GIF or video preview -->
+<img src="assets/pairing-demo.gif" alt="0% Code Breaker pairing demo" width="760" />
+
+<br>
+
+<sub>Pairing flow preview</sub>
+
+</div>
+
+---
+
+## ✦ What makes it different
+
+- **Pairing-code connection** — link your account using a code.
+- **A focused setup flow** — start from the pairing page and follow the on-screen steps.
+- **Open-source project** — inspect the code or create your own fork.
+- **Built for WhatsApp automation** — explore the repository to see the bot’s available commands and capabilities.
+
+---
+
+## 🧭 Project guide
+
+| Section | What you’ll find |
+|---|---|
+| **Pairing** | Open the pairing page and link a WhatsApp device |
+| **Setup** | Follow the repository’s installation and configuration instructions |
+| **Commands** | Check the source or project documentation for supported commands |
+| **Help** | Report an issue through the repository’s GitHub Issues page |
+
+---
+
+## 🔗 Project links
+
+- **[Open Pairing Page](https://updatedjunecodebreaker-ba69b26ed546.herokuapp.com/)**
+- **[Browse the Source Code](https://github.com/dark-saints/0-code-breaker)**
+- **[Fork the Project](https://github.com/dark-saints/0-code-breaker/fork)**
+- **[Report a Problem](https://github.com/dark-saints/0-code-breaker/issues)**
+
+---
+
+<div align="center">
+
+**0% CODE BREAKER**  
+*Pair smarter. Automate your workflow.*
+
+</div>
