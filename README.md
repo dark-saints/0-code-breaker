@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/code-breaker-logo.png" alt="0% Code Breaker logo" width="280" />
+<img src="https://private-us-east-1.manuscdn.com/user_upload_by_module/session_file/310519664159583701/VNvBhxgtEnGkemep.png?Expires=1798228691&Signature=WFTyDmTOdGUF7Yx3eIEEIOGzMDHAHo58cbTWYgSGL~e9OCpEq5O1pN6E1K9Klj8U2cWdZPSMOmidEGffuvcKh5IA6nmjJxkXZ1UlnrvMN3es7p~vlYx2GMXK0ba~3er~th35NJ2r2c~r3GqjfxFjKwTEXGjBAGMM6q0z~fwsY2hQi-GwAatbERF0ZY0Sc3iop8c9aWAehnelCin3pCMdLTIQhqUppa-AOflXkNyM3q5lp-3xtxXameXu96OSg40idZa6pmuqA2DGqY7J7p4YqKcUVtcI7~eucQn~X38qEJ4MqdJkB8xsZkXLpM8k1Cph5~2zpAUEXTr6RD4~u25X6w__&Key-Pair-Id=K10M74EMLURLMC" alt="0% Code Breaker logo" width="280" />
 
 <br>
 
