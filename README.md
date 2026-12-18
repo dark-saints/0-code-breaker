@@ -4,10 +4,9 @@
 
 <h1>0% CODE BREAKER</h1>
 
-<p><strong>Next-generation WhatsApp automation</strong></p>
-<p>Pair your session. Auto-connect. Get started.</p>
+<img src="https://readme-typing-svg.demolab.com?font=Arial&weight=500&size=18&duration=2800&pause=900&color=20C878&center=true&vCenter=true&width=480&lines=Pair+your+WhatsApp+session;Auto-connect+and+get+started;Next-generation+WhatsApp+automation" alt="Pair your WhatsApp session · Auto-connect · Next-generation automation" />
 
-<br>
+<br><br>
 
 <a href="https://updatedjunecodebreaker-ba69b26ed546.herokuapp.com/">
   <img src="https://img.shields.io/badge/PAIR%20YOUR%20WHATSAPP%20SESSION-20C878?style=for-the-badge&logo=whatsapp&logoColor=white" alt="Pair your WhatsApp session" />
