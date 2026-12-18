@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="https://private-us-east-1.manuscdn.com/user_upload_by_module/session_file/310519664159583701/VNvBhxgtEnGkemep.png?Expires=1798228691&Signature=WFTyDmTOdGUF7Yx3eIEEIOGzMDHAHo58cbTWYgSGL~e9OCpEq5O1pN6E1K9Klj8U2cWdZPSMOmidEGffuvcKh5IA6nmjJxkXZ1UlnrvMN3es7p~vlYx2GMXK0ba~3er~th35NJ2r2c~r3GqjfxFjKwTEXGjBAGMM6q0z~fwsY2hQi-GwAatbERF0ZY0Sc3iop8c9aWAehnelCin3pCMdLTIQhqUppa-AOflXkNyM3q5lp-3xtxXameXu96OSg40idZa6pmuqA2DGqY7J7p4YqKcUVtcI7~eucQn~X38qEJ4MqdJkB8xsZkXLpM8k1Cph5~2zpAUEXTr6RD4~u25X6w__&Key-Pair-Id=K10M74EMLURLMC" alt="0% Code Breaker logo" width="240" />
+<img src="https://private-us-east-1.manuscdn.com/user_upload_by_module/session_file/310519664159583701/VNvBhxgtEnGkemep.png?Expires=1798228691&Signature=WFTyDmTOdGUF7Yx3eIEEIOGzMDHAHo58cbTWYgSGL~e9OCpEq5O1pN6E1K9Klj8U2cWdZPSMOmidEGffuvcKh5IA6nmjJxkXZ1UlnrvMN3es7p~vlYx2GMXK0ba~3er~th35NJ2r2c~r3GqjfxFjKwTEXGjBAGMM6q0z~fwsY2hQi-GwAatbERF0ZY0Sc3iop8c9aWAehnelCin3pCMdLTIQhqUppa-AOflXkNyM3q5lp-3xtxXameXu96OSg40idZa6pmuqA2DGqY7J7p4YqKcUVtcI7~eucQn~X38qEJ4MqdJkB8xsZkXLpM8k1Cph5~2zpAUEXTr6RD4~u25X6w__&Key-Pair-Id=K10M74EMLURLMC" alt="0% Code Breaker logo" width="220" />
 
-<h1>0% CODE BREAKER</h1>
+<h2>0% Code Breaker</h2>
 
 <img src="https://readme-typing-svg.demolab.com?font=Arial&weight=500&size=18&duration=2800&pause=900&color=20C878&center=true&vCenter=true&width=480&lines=Pair+your+WhatsApp+session;Auto-connect+and+get+started;Next-generation+WhatsApp+automation" alt="Pair your WhatsApp session · Auto-connect · Next-generation automation" />
 
