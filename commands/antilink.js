@@ -1,21 +1,39 @@
-const { bots } = require('../lib/antilink');
 const { setAntilink, getAntilink, removeAntilink } = require('../lib/index');
 const isAdmin = require('../lib/isAdmin');
+const { getAntilinkSetting } = require('../lib/antilinkHelper');
+const { channelInfo, terminalHeader } = require('../lib/ui');
+const { getPrefix } = require('../lib/prefix');
+
+function card(title, lines) {
+    return `${terminalHeader('LINK GUARD · CONFIGURATION', [`🟢 ${title}`])}\n\n${lines.join('\n')}`;
+}
+
+async function reply(sock, chatId, message, title, lines) {
+    await sock.sendMessage(
+        chatId,
+        { text: card(title, lines), ...channelInfo },
+        { quoted: message }
+    );
+}
 
 async function handleAntilinkCommand(sock, chatId, userMessage, senderId, isSenderAdmin, message) {
     try {
         if (!isSenderAdmin) {
-            await sock.sendMessage(chatId, { text: '```For Group Admins Only!```' }, { quoted: message });
+            await reply(sock, chatId, message, 'ADMIN ACCESS REQUIRED', ['Only group admins can configure link protection.']);
             return;
         }
 
-        const prefix = '.';
-        const args = userMessage.slice(9).toLowerCase().trim().split(' ');
+        const prefix = getPrefix() || '.';
+        const args = userMessage.trim().split(/\s+/).slice(1).map(arg => arg.toLowerCase());
         const action = args[0];
 
         if (!action) {
-            const usage = `\`\`\`ANTILINK SETUP\n\n${prefix}antilink on\n${prefix}antilink set delete | kick | warn\n${prefix}antilink off\n\`\`\``;
-            await sock.sendMessage(chatId, { text: usage }, { quoted: message });
+            await reply(sock, chatId, message, 'SETUP', [
+                `› ${prefix}antilink on`,
+                `› ${prefix}antilink set delete | kick | warn`,
+                `› ${prefix}antilink get`,
+                `› ${prefix}antilink off`
+            ]);
             return;
         }
 
@@ -23,66 +41,65 @@ async function handleAntilinkCommand(sock, chatId, userMessage, senderId, isSend
             case 'on':
                 const existingConfig = await getAntilink(chatId, 'on');
                 if (existingConfig?.enabled) {
-                    await sock.sendMessage(chatId, { text: '*_Antilink is already on_*' }, { quoted: message });
+                    await reply(sock, chatId, message, 'ALREADY ACTIVE', ['Link protection is already on.']);
                     return;
                 }
                 const result = await setAntilink(chatId, 'on', 'delete');
-                await sock.sendMessage(chatId, { 
-                    text: result ? '*_Antilink has been turned ON_*' : '*_Failed to turn on Antilink_*' 
-                },{ quoted: message });
+                await reply(sock, chatId, message, result ? 'PROTECTION ACTIVE' : 'UPDATE FAILED', [
+                    result ? 'Links will be deleted.' : 'Could not enable link protection.'
+                ]);
                 break;
 
             case 'off':
-                await removeAntilink(chatId, 'on');
-                await sock.sendMessage(chatId, { text: '*_Antilink has been turned OFF_*' }, { quoted: message });
+                const removed = await removeAntilink(chatId, 'on');
+                await reply(sock, chatId, message, removed ? 'PROTECTION OFF' : 'UPDATE FAILED', [
+                    removed ? 'Link protection has been turned off.' : 'Could not disable link protection.'
+                ]);
                 break;
 
             case 'set':
                 if (args.length < 2) {
-                    await sock.sendMessage(chatId, { 
-                        text: `*_Please specify an action: ${prefix}antilink set delete | kick | warn_*` 
-                    }, { quoted: message });
+                    await reply(sock, chatId, message, 'CHOOSE AN ACTION', [
+                        `› ${prefix}antilink set delete`,
+                        `› ${prefix}antilink set kick`,
+                        `› ${prefix}antilink set warn`
+                    ]);
                     return;
                 }
                 const setAction = args[1];
                 if (!['delete', 'kick', 'warn'].includes(setAction)) {
-                    await sock.sendMessage(chatId, { 
-                        text: '*_Invalid action. Choose delete, kick, or warn._*' 
-                    }, { quoted: message });
+                    await reply(sock, chatId, message, 'INVALID ACTION', ['Choose delete, kick, or warn.']);
                     return;
                 }
                 const setResult = await setAntilink(chatId, 'on', setAction);
-                await sock.sendMessage(chatId, { 
-                    text: setResult ? `*_Antilink action set to ${setAction}_*` : '*_Failed to set Antilink action_*' 
-                }, { quoted: message });
+                await reply(sock, chatId, message, setResult ? 'ACTION UPDATED' : 'UPDATE FAILED', [
+                    setResult ? `Detected links will ${setAction === 'kick' ? 'remove the sender' : setAction}.` : 'Could not update link protection.'
+                ]);
                 break;
 
             case 'get':
                 const status = await getAntilink(chatId, 'on');
-                const actionConfig = await getAntilink(chatId, 'on');
-                await sock.sendMessage(chatId, { 
-                    text: `*_Antilink Configuration:_*\nStatus: ${status ? 'ON' : 'OFF'}\nAction: ${actionConfig ? actionConfig.action : 'Not set'}` 
-                }, { quoted: message });
+                await reply(sock, chatId, message, 'CURRENT SETTINGS', [
+                    `🟢 STATUS  ${status?.enabled ? 'ON' : 'OFF'}`,
+                    `🟢 ACTION  ${status?.action || 'Not set'}`
+                ]);
                 break;
 
             default:
-                await sock.sendMessage(chatId, { text: `*_Use ${prefix}antilink for usage._*` });
+                await reply(sock, chatId, message, 'UNKNOWN OPTION', [`Use ${prefix}antilink to view setup.`]);
         }
     } catch (error) {
         console.error('Error in antilink command:', error);
-        await sock.sendMessage(chatId, { text: '*_Error processing antilink command_*' });
+        await reply(sock, chatId, message, 'COMMAND FAILED', ['Could not update link protection. Please try again.']);
     }
 }
 
 async function handleLinkDetection(sock, chatId, message, userMessage, senderId) {
     const antilinkSetting = getAntilinkSetting(chatId);
     if (antilinkSetting === 'off') return;
-
-    console.log(`Antilink Setting for ${chatId}: ${antilinkSetting}`);
-    console.log(`Checking message for links: ${userMessage}`);
-    
-    // Log the full message object to diagnose message structure
-    console.log("Full message object: ", JSON.stringify(message, null, 2));
+    if (!senderId || !userMessage || typeof userMessage !== 'string') return;
+    const { isSenderAdmin, isBotAdmin } = await isAdmin(sock, chatId, senderId);
+    if (isSenderAdmin || !isBotAdmin) return;
 
     let shouldDelete = false;
 
@@ -114,24 +131,20 @@ async function handleLinkDetection(sock, chatId, message, userMessage, senderId)
     }
 
     if (shouldDelete) {
-        const quotedMessageId = message.key.id; // Get the message ID to delete
-        const quotedParticipant = message.key.participant || senderId; // Get the participant ID
-
-        console.log(`Attempting to delete message with id: ${quotedMessageId} from participant: ${quotedParticipant}`);
-
         try {
             await sock.sendMessage(chatId, {
-                delete: { remoteJid: chatId, fromMe: false, id: quotedMessageId, participant: quotedParticipant },
+                delete: message.key,
             });
-            console.log(`Message with ID ${quotedMessageId} deleted successfully.`);
         } catch (error) {
             console.error('Failed to delete message:', error);
+            return;
         }
 
-        const mentionedJidList = [senderId];
-        await sock.sendMessage(chatId, { text: `Warning! @${senderId.split('@')[0]}, posting links is not allowed.`, mentions: mentionedJidList });
-    } else {
-        console.log('No link detected or protection not enabled for this type of link.');
+        await sock.sendMessage(chatId, {
+            text: `${terminalHeader('LINK GUARD · MODERATION', ['🟢 LINK REMOVED'])}\n\n@${senderId.split('@')[0]} links are not allowed here.`,
+            mentions: [senderId],
+            ...channelInfo
+        });
     }
 }
 
