@@ -24,7 +24,7 @@ const CATEGORIES = [
         'setgname', 'setgdesc', 'setgpp', 'groupstatus'
     ] },
     { key: 'protect', aliases: ['protect', 'protection', 'security', 'anti'], emoji: '🔰', title: 'PROTECTION', cmds: [
-        'antilink', 'antibadword', 'addbadword', 'delbadword', 'badwords', 'antitag', 'antisticker', 'antistatus',
+        'antilink', 'antibadword', 'antitag', 'antisticker', 'antistatus',
         'antistatuspost', 'antipromote', 'antidemote', 'antispam', 'antispamlimit', 'antispamaction', 'antispamstatus',
         'antidelete', 'anticall', 'antibot', 'pmblocker', 'welcome', 'goodbye', 'chatbot', 'protect'
     ] },

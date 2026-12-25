@@ -256,9 +256,22 @@ function onoff(v) {
 const STATUS_WORD = { antispam: 'Anti-spam', antisticker: 'Anti-sticker', antistatus: 'Anti-status', antistatuspost: 'Anti-statuspost', antipromote: 'Anti-promote', antidemote: 'Anti-demote' };
 
 async function protectionCommand(sock, chatId, senderId, message, userMessage, rawText, isGroup, owner) {
-    const cmd = userMessage.split(/\s+/)[0].replace(/^\./, '');
+    const rawCmd = userMessage.split(/\s+/)[0].replace(/^\./, '');
     const args = rawText.trim().split(/\s+/).slice(1);
     const reply = (text, extra = {}) => sock.sendMessage(chatId, { text, ...channelInfo, ...extra }, { quoted: message });
+
+    if (rawCmd === 'antispamstatus') {
+        if (!isGroup) { await reply('❌ This command works in groups only.'); return true; }
+        const spam = cfg(chatId).antispam;
+        await reply(`🚦 *ANTI-SPAM STATUS*\n\n${spam.enabled ? '🟢 ON' : '🔴 OFF'}\n▸ Limit: ${spam.limit} messages\n▸ Window: ${spam.window}s\n▸ Action: ${spam.action}`);
+        return true;
+    }
+
+    const cmd = rawCmd === 'antispamlimit' || rawCmd === 'antispamaction'
+        ? 'antispam'
+        : rawCmd;
+    if (rawCmd === 'antispamlimit') args.unshift('limit');
+    if (rawCmd === 'antispamaction') args.unshift('action');
 
     if (cmd === 'protect') {
         if (!isGroup) return reply('❌ This command works in groups only.').then(() => true);
