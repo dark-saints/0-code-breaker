@@ -8,6 +8,12 @@
 
 <br><br>
 
+<a href="https://heroku.com/deploy?template=https://github.com/dark-saints/0-code-breaker">
+  <img src="https://www.herokucdn.com/deploy/button.svg" alt="Deploy to Heroku" />
+</a>
+
+<br><br>
+
 <a href="https://updatedjunecodebreaker-ba69b26ed546.herokuapp.com/">
   <img src="https://img.shields.io/badge/PAIR%20YOUR%20WHATSAPP%20SESSION-20C878?style=for-the-badge&logo=whatsapp&logoColor=white" alt="Pair your WhatsApp session" />
 </a>
