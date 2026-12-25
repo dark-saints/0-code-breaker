@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080b14">
+  <meta name="description" content="0% Code Breaker is a WhatsApp bot for group tools, AI, media, stickers, games, and automation.">
+  <title>0% Code Breaker — WhatsApp Bot</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #080b14;
+      --panel: rgba(17, 24, 39, .78);
+      --line: rgba(146, 170, 206, .16);
+      --text: #f4f7ff;
+      --muted: #a6b2c8;
+      --cyan: #57e6ff;
+      --violet: #9a7bff;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-width: 320px;
+      background:
+        radial-gradient(ellipse at 12% 8%, rgba(24, 151, 196, .18), transparent 36rem),
+        radial-gradient(ellipse at 88% 26%, rgba(125, 83, 230, .16), transparent 34rem),
+        var(--bg);
+      color: var(--text);
+      font: 16px/1.6 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    a { color: inherit; }
+    .wrap { width: min(1120px, calc(100% - 40px)); margin-inline: auto; }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      padding-block: 22px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; font-weight: 800; }
+    .brand img { width: 42px; height: 42px; border: 1px solid var(--line); border-radius: 13px; }
+    .brand span { letter-spacing: .04em; }
+    .nav { display: flex; gap: 26px; color: var(--muted); font-size: .92rem; }
+    .nav a { text-decoration: none; }
+    .nav a:hover { color: var(--cyan); }
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 46px;
+      padding: 0 19px;
+      border: 1px solid rgba(87, 230, 255, .38);
+      border-radius: 12px;
+      background: linear-gradient(120deg, rgba(87, 230, 255, .16), rgba(154, 123, 255, .2));
+      color: var(--text);
+      font-weight: 750;
+      text-decoration: none;
+      transition: transform .2s ease, border-color .2s ease, background .2s ease;
+    }
+    .button:hover { transform: translateY(-2px); border-color: var(--cyan); }
+    .hero {
+      display: grid;
+      grid-template-columns: 1.12fr .88fr;
+      align-items: center;
+      gap: 52px;
+      min-height: 600px;
+      padding-block: 64px 78px;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 12px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(17, 24, 39, .55);
+      color: #c7d5ec;
+      font-size: .78rem;
+      font-weight: 750;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 15px var(--cyan); }
+    h1 { max-width: 700px; margin: 23px 0 18px; font-size: clamp(2.6rem, 6vw, 5.15rem); line-height: 1.02; letter-spacing: -.055em; }
+    h1 span { color: transparent; background: linear-gradient(100deg, var(--cyan), #99d9ff 47%, var(--violet)); background-clip: text; }
+    .lead { max-width: 590px; margin: 0; color: var(--muted); font-size: clamp(1rem, 1.8vw, 1.18rem); }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+    .button.secondary { border-color: var(--line); background: rgba(17, 24, 39, .66); }
+    .hero-art { position: relative; justify-self: center; width: min(100%, 420px); }
+    .hero-art::before {
+      position: absolute;
+      z-index: -1;
+      inset: 12% 4%;
+      border-radius: 50%;
+      background: linear-gradient(135deg, rgba(87, 230, 255, .32), rgba(154, 123, 255, .32));
+      filter: blur(70px);
+      content: "";
+    }
+    .hero-art img { display: block; width: 100%; border: 1px solid rgba(170, 205, 255, .22); border-radius: 28px; box-shadow: 0 30px 100px rgba(0, 0, 0, .45); }
+    .float-card {
+      position: absolute;
+      right: -18px;
+      bottom: 24px;
+      padding: 12px 15px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: rgba(9, 14, 27, .88);
+      box-shadow: 0 14px 45px rgba(0, 0, 0, .3);
+      color: #c9d6eb;
+      font-size: .84rem;
+    }
+    .float-card strong { display: block; color: var(--cyan); font-size: .92rem; }
+    .section { padding-block: 62px; border-top: 1px solid var(--line); }
+    .section-head { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: 25px; }
+    .kicker { color: var(--cyan); font-size: .76rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+    h2 { margin: 8px 0 0; font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.15; letter-spacing: -.035em; }
+    .section-head p { max-width: 440px; margin: 0; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .card {
+      min-height: 180px;
+      padding: 23px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: linear-gradient(145deg, rgba(20, 29, 47, .84), rgba(12, 17, 30, .74));
+      transition: border-color .2s ease, transform .2s ease;
+    }
+    .card:hover { transform: translateY(-3px); border-color: rgba(87, 230, 255, .42); }
+    .icon { font-size: 1.45rem; }
+    .card h3 { margin: 13px 0 6px; font-size: 1.03rem; }
+    .card p { margin: 0; color: var(--muted); font-size: .92rem; }
+    .command-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 25px;
+      padding: 28px;
+      border: 1px solid rgba(87, 230, 255, .24);
+      border-radius: 20px;
+      background: linear-gradient(120deg, rgba(22, 42, 61, .72), rgba(36, 28, 67, .6));
+    }
+    .command-box p { margin: 7px 0 0; color: var(--muted); }
+    .chips { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 16px; }
+    code { padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; background: rgba(4, 8, 16, .55); color: #b9f4ff; font-size: .84rem; }
+    footer { display: flex; justify-content: space-between; gap: 20px; padding-block: 25px 34px; border-top: 1px solid var(--line); color: var(--muted); font-size: .86rem; }
+    footer a { text-decoration: none; }
+    footer a:hover { color: var(--cyan); }
+
+    @media (max-width: 760px) {
+      .wrap { width: min(100% - 30px, 600px); }
+      .topbar { padding-block: 16px; }
+      .nav { display: none; }
+      .hero { grid-template-columns: 1fr; gap: 35px; min-height: auto; padding-block: 64px 56px; }
+      .hero-art { width: min(84%, 360px); }
+      .float-card { right: -12px; }
+      .section { padding-block: 48px; }
+      .section-head { display: block; }
+      .section-head p { margin-top: 12px; }
+      .grid { grid-template-columns: 1fr; }
+      .card { min-height: auto; }
+      .command-box { display: block; padding: 22px; }
+      .command-box .button { margin-top: 18px; }
+      footer { display: block; }
+      footer span { display: block; margin-top: 7px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="wrap topbar">
+    <a class="brand" href="#" aria-label="0% Code Breaker home">
+      <img src="assets/bot_logo.png" alt="">
+      <span>0% CODE BREAKER</span>
+    </a>
+    <nav class="nav" aria-label="Main navigation">
+      <a href="#features">Features</a>
+      <a href="#commands">Commands</a>
+    </nav>
+    <a class="button secondary" href="https://github.com/dark-saints/0-code-breaker">View repository</a>
+  </header>
+
+  <main>
+    <section class="wrap hero">
+      <div>
+        <div class="eyebrow"><span class="dot" aria-hidden="true"></span> System online · v5.1</div>
+        <h1>Your groups.<br><span>Your rules.</span></h1>
+        <p class="lead">Meet 0% Code Breaker: a capable WhatsApp bot for smarter group management, creative tools, media, AI, and everyday automation — built with its own unmistakable identity.</p>
+        <div class="actions">
+          <a class="button" href="https://github.com/dark-saints/0-code-breaker">Explore the project ↗</a>
+          <a class="button secondary" href="#features">Discover features</a>
+        </div>
+      </div>
+      <div class="hero-art">
+        <img src="assets/bot_logo.png" alt="0% Code Breaker masked cyberpunk character logo">
+        <div class="float-card"><strong>⚡ Ready when you are</strong>Groups · Media · AI · Automation</div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="wrap">
+        <div class="section-head">
+          <div><div class="kicker">One bot, many tools</div><h2>Built for the way you chat.</h2></div>
+          <p>Practical controls for admins, creative utilities for everyone, and a clean command hub to find what you need.</p>
+        </div>
+        <div class="grid">
+          <article class="card"><div class="icon" aria-hidden="true">🛡️</div><h3>Group protection</h3><p>Moderation controls, anti-spam, link and tag protection, plus group management tools.</p></article>
+          <article class="card"><div class="icon" aria-hidden="true">🎨</div><h3>Creative studio</h3><p>Make stickers, style text, enhance images, and turn everyday media into something fun.</p></article>
+          <article class="card"><div class="icon" aria-hidden="true">📥</div><h3>Media tools</h3><p>Music and social-media helpers collected in one easy-to-use bot.</p></article>
+          <article class="card"><div class="icon" aria-hidden="true">🤖</div><h3>AI assistance</h3><p>Ask questions, brainstorm, and create images with the bot's AI features.</p></article>
+          <article class="card"><div class="icon" aria-hidden="true">🎮</div><h3>Games & good vibes</h3><p>Quick games, anime reactions, and lighthearted commands for your group.</p></article>
+          <article class="card"><div class="icon" aria-hidden="true">⚙️</div><h3>Owner controls</h3><p>Configure prefixes, automation, access, and bot settings from chat.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="commands">
+      <div class="wrap command-box">
+        <div>
+          <div class="kicker">Start exploring</div>
+          <h2>Everything begins with a dot.</h2>
+          <p>Open the live command hub in WhatsApp to browse the available tools.</p>
+          <div class="chips" aria-label="Example commands">
+            <code>.menu</code><code>.ping</code><code>.protect</code><code>.sticker</code><code>.ai</code>
+          </div>
+        </div>
+        <a class="button" href="https://github.com/dark-saints/0-code-breaker">Get the bot ↗</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <a href="https://github.com/dark-saints/0-code-breaker">𓈆 𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ</a>
+    <span>Own your tools. Keep your identity. © 0% Code Breaker</span>
+  </footer>
+</body>
+</html>
