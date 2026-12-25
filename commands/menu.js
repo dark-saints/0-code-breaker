@@ -1,14 +1,12 @@
 /**
- * 𓈆 𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ · Menu (hacker edition, command names only)
+ * 𓈆 𝟎% CᎾᎠᎬ BᏒᎬᎪᏦᎬᏒ · Neon command center (vertical command list)
  *   .menu              → full menu
  *   .menu <category>   → single category   (e.g. .menu admin)
  *   .menu all          → every command name in one block
  */
 const fs = require('fs');
-const path = require('path');
-const os = require('os');
 const settings = require('../settings');
-const { channelInfo, BRAND } = require('../lib/ui');
+const { channelInfo, BRAND, terminalHeader, tree } = require('../lib/ui');
 const { getPrefix } = require('../lib/prefix');
 const { runtime, formatBytes } = require('../lib/media');
 
@@ -73,22 +71,6 @@ function findCategory(name) {
     return CATEGORIES.find(c => c.key === n || c.aliases.includes(n)) || null;
 }
 
-/** Wrap command names into lines (names only, no descriptions) */
-function wrapNames(names, width = 32) {
-    const lines = [];
-    let line = '';
-    for (const n of names) {
-        if ((line + ' ' + n).trim().length > width && line) {
-            lines.push(line.trim());
-            line = n;
-        } else {
-            line += (line ? ' ' : '') + n;
-        }
-    }
-    if (line.trim()) lines.push(line.trim());
-    return lines;
-}
-
 function uptime() {
     return runtime(process.uptime());
 }
@@ -106,27 +88,24 @@ function header(sock, prefix) {
     const mem = `${formatBytes(process.memoryUsage().rss)}`;
     const id = String(sock?.user?.id || '').split(':')[0].split('@')[0].replace(/\D/g, '');
     const owner = String(sock?.user?.name || settings.botOwner || 'Owner').trim();
-    return `╭━━━〔 ⚡ ${BRAND.name} 〕━━━╮
-┃  ${BRAND.taglineCode}
-┃  ◈ OWNER  ${owner}${id ? ` · +${id}` : ''}
-┃  ◈ MODE   ${mode()}   ◈ PREFIX  ${prefix || 'none'}
-┃  ◈ UPTIME ${uptime()}   ◈ RAM  ${mem}
-┃  ◈ v${settings.version} · ${process.version}
-╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯`;
+    return terminalHeader('COMMAND CENTER · SYSTEM ONLINE', [
+        `🟢 OWNER   ${owner}${id ? ` · +${id}` : ''}`,
+        `🟢 MODE    ${mode()} · PREFIX ${prefix || 'none'}`,
+        `🟢 UPTIME  ${uptime()} · RAM ${mem}`,
+        `🟢 VERSION v${settings.version} · ${process.version}`
+    ]);
 }
 
 function renderCategory(c, prefix) {
     const p = prefix || '.';
-    const lines = wrapNames(c.cmds.map(n => p + n));
-    return `╭─╼ ${c.emoji} *${c.title}* ╾─╮\n` + lines.map(l => `┃ ${l}`).join('\n') + `\n╰────────────────────╯`;
+    const commands = c.cmds.map(name => `\`${p}${name}\``);
+    return `\n🟢 *${c.emoji} ${c.title}* · ${commands.length} commands\n${tree(commands)}`;
 }
 
 function footer(prefix) {
-    const link = settings.channelLink ? `\n│ > CHANNEL: ${settings.channelLink}` : '';
-    return `╰─╼ ${BRAND.tagline} ╾─╯
-› ${prefix || '.'}menu <category>  ·  ${prefix || '.'}menu all
-› ${CATEGORIES.map(c => `${c.emoji} ${c.key}`).join('  ')}${link}
-› ${ALL_COMMANDS.length} commands · © ${BRAND.name}`;
+    const link = settings.channelLink ? `\n› CHANNEL: ${settings.channelLink}` : '';
+    const categories = CATEGORIES.map(c => `${c.emoji} ${c.key}`);
+    return `\n\n🟢 *QUICK NAVIGATION*\n${tree(categories)}\n\n› ${prefix || '.'}menu <category>\n› ${prefix || '.'}menu all\n› ${ALL_COMMANDS.length} unique commands · © ${BRAND.name}${link}`;
 }
 
 async function helpCommand(sock, chatId, message, category) {
@@ -136,22 +115,17 @@ async function helpCommand(sock, chatId, message, category) {
 
         let body;
         if (name === 'all') {
-            body = `${header(sock, prefix)}\n\n${CATEGORIES.map(c => `${c.emoji} *${c.title}*\n${wrapNames(c.cmds.map(n => (prefix || '.') + n), 38).join('\n')}`).join('\n\n')}\n\n${footer(prefix)}`;
+            body = `${header(sock, prefix)}\n\n${CATEGORIES.map(c => renderCategory(c, prefix)).join('\n')}${footer(prefix)}`;
         } else {
             const cat = findCategory(name);
             if (cat) {
-                body = `${header(sock, prefix)}\n\n${renderCategory(cat, prefix)}\n\n${footer(prefix)}`;
+                body = `${header(sock, prefix)}\n${renderCategory(cat, prefix)}${footer(prefix)}`;
             } else {
-                body = `${header(sock, prefix)}\n\n${CATEGORIES.map(c => renderCategory(c, prefix)).join('\n\n')}\n\n${footer(prefix)}`;
+                body = `${header(sock, prefix)}\n\n${CATEGORIES.map(c => renderCategory(c, prefix)).join('\n')}${footer(prefix)}`;
             }
         }
 
-        const imagePath = path.join(__dirname, '../assets/bot_image.jpg');
-        const payload = fs.existsSync(imagePath)
-            ? { image: fs.readFileSync(imagePath), caption: body }
-            : { text: body };
-
-        await sock.sendMessage(chatId, { ...payload, ...channelInfo }, { quoted: message });
+        await sock.sendMessage(chatId, { text: body, ...channelInfo }, { quoted: message });
     } catch (err) {
         console.error('[menu]', err);
         await sock.sendMessage(chatId, { text: '❌ Failed to load the menu. Try again.', ...channelInfo });
@@ -162,3 +136,4 @@ module.exports = helpCommand;
 module.exports.CATEGORIES = CATEGORIES;
 module.exports.ALL_COMMANDS = ALL_COMMANDS;
 module.exports.findCategory = findCategory;
+module.exports.renderCategory = renderCategory;

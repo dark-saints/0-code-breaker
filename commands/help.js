@@ -1,2 +1,2 @@
-// Alias → new hacker-style menu (names only, no descriptions)
+// Alias → categorized vertical command menu.
 module.exports = require('./menu');

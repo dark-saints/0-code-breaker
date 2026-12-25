@@ -5,38 +5,34 @@ const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const settings = require('../settings');
-const { channelInfo, DIVIDER, uptime, memoryUsage, botMode, now, BRAND } = require('../lib/ui');
+const { channelInfo, DIVIDER, uptime, memoryUsage, botMode, now, BRAND, terminalHeader } = require('../lib/ui');
 
 async function aliveCommand(sock, chatId, message) {
     try {
         const botNumber = String(sock?.user?.id || '').split(':')[0].split('@')[0].replace(/\D/g, '');
-        const card = `╭━━━〔 ⚡ *${BRAND.name}* 〕━━━╮
-┃ _Next-Generation WhatsApp Bot_
-╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯
+        const card = `${terminalHeader('SYSTEM STATUS · ONLINE', [
+            `🟢 VERSION  v${settings.version}`,
+            `🟢 OWNER    ${sock?.user?.name || settings.botOwner}`,
+            `🟢 NUMBER   ${botNumber ? '+' + botNumber : 'connected'}`,
+            `🟢 MODE     ${botMode()}`,
+            `🟢 UPTIME   ${uptime()}`,
+            `🟢 RUNTIME  ${os.platform()} ${os.arch()} · ${process.version}`,
+            `🟢 MEMORY   ${memoryUsage()}`,
+            `🟢 TIME     ${now()}`
+        ])}
 
 ${DIVIDER}
-🟢 *STATUS*  ·  _Online & Operational_
+🟢 *FEATURES*
 ${DIVIDER}
+${[
+    '🛡️ Group management & anti-spam',
+    '📥 Music, video & social downloads',
+    '🤖 AI chat & image generation',
+    '🎨 Stickers, logos & photo effects',
+    '🎮 Games, fun & social tools'
+].map((feature, index, features) => `  ${index === features.length - 1 ? '└' : '├'} ${feature}`).join('\n')}
 
-  ◈ Version  : *v${settings.version}*
-  ◈ Owner    : *${sock?.user?.name || settings.botOwner}*
-  ◈ Number   : *${botNumber ? '+' + botNumber : 'connected'}*
-  ◈ Mode     : *${botMode()}*
-  ◈ Uptime   : *${uptime()}*
-  ◈ Runtime  : *${os.platform()} ${os.arch()} · ${process.version}*
-  ◈ Memory   : *${memoryUsage()}*
-  ◈ Time     : *${now()}*
-
-${DIVIDER}
-✨ *WHAT I CAN DO*
-${DIVIDER}
-  › 🛡️  Group management & anti-spam
-  › 📥  Music, video & social downloader
-  › 🤖  AI chat & image generation
-  › 🎨  Stickers, logos & photo effects
-  › 🎮  Games, fun & social tools
-
-> Type *.menu* to open the new command hub`;
+> Type *.menu* to browse the vertical command list`;
 
         const imagePath = path.join(__dirname, '../assets/bot_image.jpg');
         const payload = fs.existsSync(imagePath)
