@@ -114,8 +114,8 @@ const reconnectingSessions = new Set();
 const SESSIONS_DIR = path.resolve(process.env.SESSION_STORE_PATH || path.join(process.cwd(), 'sessions'));
 const MAX_SESSIONS_PER_NUMBER = 3;
 const allowPairingAttempt = createPairingRateLimiter();
-const isFirstAccountMessage = createMessageDeduper();
-const isFirstAccountGroupEvent = createMessageDeduper({ ttlMs: 10_000, maxEntries: 1_000 });
+const isFirstSessionMessage = createMessageDeduper();
+const isFirstSessionGroupEvent = createMessageDeduper({ ttlMs: 10_000, maxEntries: 1_000 });
 if (!fs.existsSync(SESSIONS_DIR)) fs.mkdirSync(SESSIONS_DIR, { recursive: true });
 
 function getAccountId(sock) {
@@ -123,14 +123,14 @@ function getAccountId(sock) {
     return String(rawAccountId).split(':')[0].split('@')[0];
 }
 
-function isFirstAccountDelivery(sock, message) {
+function isFirstSessionDelivery(sock, message) {
     const commandName = getMessageCommandName(message, getPrefix());
     if (commandName === 'sessioncmd') return true;
     if (commandName && !isSessionCommandEnabled(sock.sessionDir, commandName)) return false;
 
     const chatId = message.key?.remoteJid;
     const messageId = message.key?.id;
-    return isFirstAccountMessage(getAccountId(sock), chatId, messageId);
+    return isFirstSessionMessage(sock.sessionDir || getAccountId(sock), chatId, messageId);
 }
 
 const pairingPage = `<!doctype html>
@@ -195,7 +195,7 @@ button:disabled{opacity:.65;cursor:wait}
     <div class="brand"><span class="brand-mark" aria-hidden="true">⚡</span> 0% Code Breaker</div>
     <p class="eyebrow">Your account, connected</p>
     <h1 id="page-title">Link your WhatsApp.<br><span class="gradient">Keep things moving.</span></h1>
-    <p class="lead">Generate a secure pairing code and connect your device in just a few simple steps.</p>
+    <p class="lead">Link up to three independent device sessions, each with its own command set and replies.</p>
     <div class="trust" aria-label="Pairing benefits"><span>✦ Quick setup</span><span>⌁ No QR scanner needed</span><span>↗ Up to 3 device sessions</span></div>
   </section>
   <section class="card" aria-labelledby="form-title">
@@ -419,7 +419,7 @@ async function startBot(sessionDir = './session', isPairingSession = false) {
             const mek = chatUpdate.messages[0]
             if (!mek.message) return
             mek.message = (Object.keys(mek.message)[0] === 'ephemeralMessage') ? mek.message.ephemeralMessage.message : mek.message
-            if (chatUpdate.type === 'notify' && !isFirstAccountDelivery(breaker, mek)) return;
+            if (chatUpdate.type === 'notify' && !isFirstSessionDelivery(breaker, mek)) return;
             if (mek.key && mek.key.remoteJid === 'status@broadcast') {
                 await handleStatus(breaker, chatUpdate);
                 return;
@@ -668,7 +668,7 @@ async function startBot(sessionDir = './session', isPairingSession = false) {
             [...(update.participants || [])].sort(),
             update.author || ''
         ]);
-        if (!isFirstAccountGroupEvent(getAccountId(breaker), 'group-participants.update', eventId)) return;
+        if (!isFirstSessionGroupEvent(sessionDir, 'group-participants.update', eventId)) return;
         await handleGroupParticipantUpdate(breaker, update);
     });
 

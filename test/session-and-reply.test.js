@@ -36,13 +36,13 @@ test('leaves the menu frame untouched and formats captions without mutating inpu
     assert.equal(formatted.sticker, content.sticker);
 });
 
-test('deduplicates the same account message across linked sessions', () => {
+test('deduplicates within a session while allowing independent sessions to reply', () => {
     const shouldProcess = createMessageDeduper({ ttlMs: 1000, maxEntries: 3 });
-    assert.equal(shouldProcess('2547', 'group@g.us', 'message-1', 10), true);
-    assert.equal(shouldProcess('2547', 'group@g.us', 'message-1', 20), false);
-    assert.equal(shouldProcess('2547', 'other@g.us', 'message-1', 20), true);
-    assert.equal(shouldProcess('2548', 'group@g.us', 'message-1', 20), true);
-    assert.equal(shouldProcess('2547', 'group@g.us', 'message-1', 1020), true);
+    assert.equal(shouldProcess('device-1', 'group@g.us', 'message-1', 10), true);
+    assert.equal(shouldProcess('device-1', 'group@g.us', 'message-1', 20), false);
+    assert.equal(shouldProcess('device-2', 'group@g.us', 'message-1', 20), true);
+    assert.equal(shouldProcess('device-2', 'other@g.us', 'message-1', 20), true);
+    assert.equal(shouldProcess('device-1', 'group@g.us', 'message-1', 1020), true);
 });
 
 test('finds legacy and nested sessions, and identifies stale unregistered pairings', t => {
