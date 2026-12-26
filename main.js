@@ -89,6 +89,7 @@ const { handleProtection, handlePromoteDemoteGuard } = require('./commands/prote
 const { tryStickerCommand } = require('./commands/stickercmd');
 const { handleDmHooks } = require('./commands/system');
 const { getPrefix, getKnownCommands } = require('./lib/prefix');
+const { getDisabledCommands, updateSessionCommands } = require('./lib/sessionCommands');
 const blurCommand = require('./commands/img-blur');
 const { welcomeCommand, handleJoinEvent } = require('./commands/welcome');
 const { goodbyeCommand, handleLeaveEvent } = require('./commands/goodbye');
@@ -155,6 +156,44 @@ const { anticallCommand, readState: readAnticallState } = require('./commands/an
 const { pmblockerCommand, readState: readPmBlockerState } = require('./commands/pmblocker');
 const settingsCommand = require('./commands/settings');
 const soraCommand = require('./commands/sora');
+
+async function handleSessionCommands(sock, chatId, message, userMessage, isOwner) {
+    if (!/^\.sessioncmd(?:\s|$)/.test(userMessage)) return false;
+    if (!isOwner) return true;
+
+    const [, target, action, ...commands] = userMessage.trim().split(/\s+/);
+    const sessionLabel = sock.sessionLabel || 'main';
+    if (!target) {
+        await sock.sendMessage(chatId, {
+            text: 'ℹ️ Use .sessioncmd list to see device IDs, then .sessioncmd <device-id> enable|disable <command>.'
+        }, { quoted: message });
+        return true;
+    }
+    if (target === 'list') {
+        const disabled = getDisabledCommands(sock.sessionDir);
+        await sock.sendMessage(chatId, {
+            text: `⚙️ ${sessionLabel}: ${disabled.length ? `disabled: ${disabled.map(command => `.${command}`).join(', ')}` : 'all commands enabled.'}`
+        }, { quoted: message });
+        return true;
+    }
+    if (target !== sessionLabel) return true;
+
+    try {
+        const disabled = updateSessionCommands(sock.sessionDir, action, commands, helpCommand.ALL_COMMANDS);
+        const change = action === 'disable' ? 'Disabled' : 'Enabled';
+        await sock.sendMessage(chatId, {
+            text: `✅ ${sessionLabel}: ${change.toLowerCase()} ${commands.map(command => `.${command}`).join(', ')}.`
+        }, { quoted: message });
+        if (disabled.length) {
+            console.log(`[session commands] ${sessionLabel} disabled: ${disabled.join(', ')}`);
+        }
+    } catch (error) {
+        await sock.sendMessage(chatId, {
+            text: `⚠️ ${error.message} Usage: .sessioncmd <device-id> enable|disable <command...>`
+        }, { quoted: message });
+    }
+    return true;
+}
 
 // Global settings
 global.packname = settings.packname;
@@ -366,6 +405,10 @@ async function handleMessages(sock, messageUpdate, printLog) {
             return;
         }
 
+        if (await handleSessionCommands(
+            sock, chatId, message, userMessage, isOwnerOrSudoCheck
+        )) return;
+
         // ── Feature router: sticker cmds, protection cmds, system/owner, media, utilities ──
         {
             const handledByRouter = await routeFeature({
@@ -439,6 +482,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 break;
             }
             case userMessage.startsWith('.kick'):
+            case userMessage.startsWith('.remove'):
                 const mentionedJidListKick = message.message.extendedTextMessage?.contextInfo?.mentionedJid || [];
                 await kickCommand(sock, chatId, senderId, mentionedJidListKick, message);
                 break;

@@ -49,8 +49,22 @@ const { join } = require('path')
 
 // Import lightweight store
 const store = require('./lib/lightweight_store')
-const { loadSessionFromEnv, startAutoBio, applyPresence } = require('./commands/system');
+const { loadSessionFromEnv, startAutoBio, stopAutoBio, applyPresence } = require('./commands/system');
 const BRAND_CFG = require('./lib/brand');
+const { formatReplyContent } = require('./lib/replyFormat');
+const {
+    listNumberSessionDirs,
+    listExpiredPairingSessionDirs,
+    listPersistedSessionDirs,
+    removeSessionDirectory,
+    createPairingRateLimiter
+} = require('./lib/pairingSessions');
+const { createMessageDeduper } = require('./lib/messageDeduper');
+const {
+    getMessageCommandName,
+    isSessionCommandEnabled
+} = require('./lib/sessionCommands');
+const { getPrefix } = require('./lib/prefix');
 
 // Initialize store
 store.readFromFile()
@@ -98,7 +112,26 @@ const sessionSockets = new Map(); // session directory -> connected socket
 const pairingRequests = new Map(); // number -> in-flight request
 const reconnectingSessions = new Set();
 const SESSIONS_DIR = path.resolve(process.env.SESSION_STORE_PATH || path.join(process.cwd(), 'sessions'));
+const MAX_SESSIONS_PER_NUMBER = 3;
+const allowPairingAttempt = createPairingRateLimiter();
+const isFirstAccountMessage = createMessageDeduper();
+const isFirstAccountGroupEvent = createMessageDeduper({ ttlMs: 10_000, maxEntries: 1_000 });
 if (!fs.existsSync(SESSIONS_DIR)) fs.mkdirSync(SESSIONS_DIR, { recursive: true });
+
+function getAccountId(sock) {
+    const rawAccountId = sock.user?.id || sock.authState?.creds?.me?.id || '';
+    return String(rawAccountId).split(':')[0].split('@')[0];
+}
+
+function isFirstAccountDelivery(sock, message) {
+    const commandName = getMessageCommandName(message, getPrefix());
+    if (commandName === 'sessioncmd') return true;
+    if (commandName && !isSessionCommandEnabled(sock.sessionDir, commandName)) return false;
+
+    const chatId = message.key?.remoteJid;
+    const messageId = message.key?.id;
+    return isFirstAccountMessage(getAccountId(sock), chatId, messageId);
+}
 
 const pairingPage = `<!doctype html>
 <html lang="en">
@@ -163,7 +196,7 @@ button:disabled{opacity:.65;cursor:wait}
     <p class="eyebrow">Your account, connected</p>
     <h1 id="page-title">Link your WhatsApp.<br><span class="gradient">Keep things moving.</span></h1>
     <p class="lead">Generate a secure pairing code and connect your device in just a few simple steps.</p>
-    <div class="trust" aria-label="Pairing benefits"><span>✦ Quick setup</span><span>⌁ No QR scanner needed</span></div>
+    <div class="trust" aria-label="Pairing benefits"><span>✦ Quick setup</span><span>⌁ No QR scanner needed</span><span>↗ Up to 3 device sessions</span></div>
   </section>
   <section class="card" aria-labelledby="form-title">
     <div class="card-head"><h2 id="form-title">Connect a device</h2><span class="secure">Secure pairing</span></div>
@@ -175,7 +208,7 @@ button:disabled{opacity:.65;cursor:wait}
     </form>
     <div class="status" id="status" role="status" aria-live="polite"></div>
     <section class="result" id="result" aria-label="Your pairing code" hidden>
-      <div class="result-label">Your pairing code</div>
+      <div class="result-label" id="codeLabel">Your pairing code</div>
       <div class="code" id="code" tabindex="-1"></div>
       <div class="field-note">Enter this code in WhatsApp to finish linking.</div>
       <button type="button" id="copy">COPY CODE</button>
@@ -194,6 +227,7 @@ const btn=document.getElementById('submit');
 const statusBox=document.getElementById('status');
 const result=document.getElementById('result');
 const codeBox=document.getElementById('code');
+const codeLabel=document.getElementById('codeLabel');
 form.addEventListener('submit',async event=>{
   event.preventDefault();
   const number=document.getElementById('number').value.replace(/[^0-9]/g,'');
@@ -210,6 +244,7 @@ form.addEventListener('submit',async event=>{
     if(!response.ok)throw new Error(data.error||'Could not generate code.');
     if(!data.code)throw new Error('Pairing service did not return a code.');
     codeBox.textContent=data.code;
+    codeLabel.textContent='Device session '+data.deviceNumber+' of '+data.maxDevices;
     result.hidden=false;
     statusBox.textContent='Code ready. Finish linking in WhatsApp.';
     codeBox.focus();
@@ -256,19 +291,57 @@ const pairingServer = require('http').createServer(async (req, res) => {
             if (pairingRequests.has(number)) {
                 return send(429, JSON.stringify({error:'A pairing code is already being prepared for this number.'}));
             }
-            const sessionDir = path.join(SESSIONS_DIR, number);
-            const existing = sessionSockets.get(sessionDir);
-            if (existing?.authState?.creds?.registered || existing?.user) {
-                return send(409, JSON.stringify({error:'This number is already linked. Use another number or remove its session first.'}));
+            if (!allowPairingAttempt(number)) {
+                return send(429, JSON.stringify({error:'Too many pairing attempts for this number. Please wait 15 minutes and try again.'}));
             }
+            for (const expiredDir of listExpiredPairingSessionDirs(SESSIONS_DIR, number)) {
+                const expiredSocket = sessionSockets.get(expiredDir);
+                if (expiredSocket) {
+                    expiredSocket.pairingAborted = true;
+                    sessionSockets.delete(expiredDir);
+                    try { expiredSocket.end(new Error('Pairing code expired.')); }
+                    catch (error) { console.error('[pairing cleanup] expired socket close failed:', error.message); }
+                }
+                try { removeSessionDirectory(SESSIONS_DIR, expiredDir); }
+                catch (error) { console.error('[pairing cleanup] expired session removal failed:', error.message); }
+            }
+            const existingSessions = listNumberSessionDirs(SESSIONS_DIR, number);
+            if (existingSessions.length >= MAX_SESSIONS_PER_NUMBER) {
+                return send(409, JSON.stringify({error:`This number already has ${MAX_SESSIONS_PER_NUMBER} linked device sessions.`}));
+            }
+            const usedDeviceNumbers = new Set(existingSessions
+                .map(dir => path.basename(dir).match(/^device-(\d+)$/)?.[1])
+                .filter(Boolean)
+                .map(Number));
+            const deviceNumber = [1, 2, 3].find(slot => !usedDeviceNumbers.has(slot));
+            if (!deviceNumber) {
+                return send(409, JSON.stringify({error:`This number already has ${MAX_SESSIONS_PER_NUMBER} linked device sessions.`}));
+            }
+            const sessionDir = path.join(SESSIONS_DIR, number, `device-${deviceNumber}`);
             pairingRequests.set(number, Date.now());
-            let socket = existing;
+            let socket;
             try {
-                if (!socket) socket = await startBot(sessionDir, true);
+                socket = await startBot(sessionDir, true);
                 if (socket.authState?.creds?.registered) throw new Error('This session is already linked.');
                 const code = await socket.requestPairingCode(number);
                 if (!code) throw new Error('WhatsApp did not return a pairing code.');
-                return send(200, JSON.stringify({code:String(code).match(/.{1,4}/g)?.join('-') || code, session: number}));
+                return send(200, JSON.stringify({
+                    code: String(code).match(/.{1,4}/g)?.join('-') || code,
+                    session: path.basename(sessionDir),
+                    deviceNumber,
+                    maxDevices: MAX_SESSIONS_PER_NUMBER
+                }));
+            } catch (error) {
+                socket = socket || sessionSockets.get(sessionDir);
+                if (socket) {
+                    socket.pairingAborted = true;
+                    sessionSockets.delete(sessionDir);
+                    try { socket.end(new Error('Pairing request failed.')); }
+                    catch (closeError) { console.error('[pairing cleanup] socket close failed:', closeError.message); }
+                }
+                try { removeSessionDirectory(SESSIONS_DIR, sessionDir); }
+                catch (cleanupError) { console.error('[pairing cleanup] session removal failed:', cleanupError.message); }
+                throw error;
             } finally {
                 pairingRequests.delete(number);
             }
@@ -326,8 +399,13 @@ async function startBot(sessionDir = './session', isPairingSession = false) {
             keepAliveIntervalMs: 10000,
         })
 
+        const originalSendMessage = breaker.sendMessage.bind(breaker);
+        breaker.sendMessage = (chatId, content, options) =>
+            originalSendMessage(chatId, formatReplyContent(content), options);
+
         // Save credentials and register this isolated tenant socket.
         breaker.sessionDir = sessionDir;
+        breaker.sessionLabel = path.basename(sessionDir) === 'session' ? 'main' : path.basename(sessionDir);
         breaker.isPairingSession = isPairingSession;
         breaker.authState = { creds: state.creds };
         sessionSockets.set(sessionDir, breaker);
@@ -341,6 +419,7 @@ async function startBot(sessionDir = './session', isPairingSession = false) {
             const mek = chatUpdate.messages[0]
             if (!mek.message) return
             mek.message = (Object.keys(mek.message)[0] === 'ephemeralMessage') ? mek.message.ephemeralMessage.message : mek.message
+            if (chatUpdate.type === 'notify' && !isFirstAccountDelivery(breaker, mek)) return;
             if (mek.key && mek.key.remoteJid === 'status@broadcast') {
                 await handleStatus(breaker, chatUpdate);
                 return;
@@ -490,6 +569,12 @@ async function startBot(sessionDir = './session', isPairingSession = false) {
         }
         
         if (connection === 'close') {
+            if (breaker.pairingAborted) {
+                sessionSockets.delete(sessionDir);
+                try { removeSessionDirectory(SESSIONS_DIR, sessionDir); }
+                catch (error) { console.error('[pairing cleanup] session removal failed:', error.message); }
+                return;
+            }
             const statusCode = lastDisconnect?.error?.output?.statusCode
             const errMsg = String(lastDisconnect?.error?.message || lastDisconnect?.error || '')
             const isLoggedOut = statusCode === DisconnectReason.loggedOut || statusCode === 401
@@ -510,11 +595,18 @@ async function startBot(sessionDir = './session', isPairingSession = false) {
 
             if (isLoggedOut) {
                 try {
-                    rmSync(sessionDir, { recursive: true, force: true })
-                    sessionSockets.delete(sessionDir)
+                    removeSessionDirectory(SESSIONS_DIR, sessionDir)
                     console.log(chalk.yellow('Session folder deleted. Please re-authenticate.'))
                 } catch (error) {
                     console.error('Error deleting session:', error)
+                } finally {
+                    sessionSockets.delete(sessionDir)
+                    const accountId = getAccountId(breaker);
+                    const sibling = [...sessionSockets.values()].find(socket =>
+                        socket !== breaker && getAccountId(socket) === accountId
+                    );
+                    if (sibling) startAutoBio(sibling);
+                    else stopAutoBio(breaker);
                 }
                 console.log(chalk.red('Session logged out. Please re-authenticate.'))
                 return
@@ -570,6 +662,13 @@ async function startBot(sessionDir = './session', isPairingSession = false) {
     });
 
     breaker.ev.on('group-participants.update', async (update) => {
+        const eventId = JSON.stringify([
+            update.id,
+            update.action,
+            [...(update.participants || [])].sort(),
+            update.author || ''
+        ]);
+        if (!isFirstAccountGroupEvent(getAccountId(breaker), 'group-participants.update', eventId)) return;
         await handleGroupParticipantUpdate(breaker, update);
     });
 
@@ -590,8 +689,9 @@ async function startBot(sessionDir = './session', isPairingSession = false) {
     return breaker
     } catch (error) {
         console.error('Error in startBot:', error)
+        if (isPairingSession) throw error;
         await delay(5000)
-        startBot(sessionDir, isPairingSession)
+        return startBot(sessionDir, isPairingSession)
     }
 }
 
@@ -603,12 +703,7 @@ async function startPersistedSessions() {
     const defaultCreds = path.join(process.cwd(), 'session', 'creds.json');
     if (fs.existsSync(defaultCreds)) dirs.push('./session');
     try {
-        for (const entry of fs.readdirSync(SESSIONS_DIR, { withFileTypes: true })) {
-            if (!entry.isDirectory() || !/^\d{8,15}$/.test(entry.name)) continue;
-            if (fs.existsSync(path.join(SESSIONS_DIR, entry.name, 'creds.json'))) {
-                dirs.push(path.join(SESSIONS_DIR, entry.name));
-            }
-        }
+        dirs.push(...listPersistedSessionDirs(SESSIONS_DIR));
     } catch (error) { console.error('[sessions] scan failed:', error.message); }
     for (const dir of dirs) {
         try { await startBot(dir, false); }

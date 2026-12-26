@@ -25,3 +25,7 @@
 </a>
 
 </div>
+
+The pairing site supports up to **3 linked device sessions per WhatsApp number**. Sessions use separate authentication and command settings. Pairing allows up to 5 attempts per phone number every 15 minutes; expired, unregistered pairing attempts are cleaned up automatically. For a hosted multi-user deployment, point `SESSION_STORE_PATH` at persistent storage so linked sessions survive restarts and redeploys.
+
+Use `.sessioncmd list` to see each session's disabled commands. Manage a session with `.sessioncmd device-2 disable kick remove` or `.sessioncmd device-2 enable kick` (replace `device-2` with the session label shown by the list command). These settings are stored with that device session. Incoming messages are deduplicated across sessions so enabled devices do not send duplicate replies. Temporary connection drops reconnect automatically; a logged-out session is deleted and must be paired again.

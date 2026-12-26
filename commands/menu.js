@@ -5,6 +5,7 @@
  *   .menu all          → every command name in one block
  */
 const fs = require('fs');
+const path = require('path');
 const settings = require('../settings');
 const { channelInfo, BRAND, terminalHeader, tree } = require('../lib/ui');
 const { getPrefix } = require('../lib/prefix');
@@ -12,12 +13,12 @@ const { runtime, formatBytes } = require('../lib/media');
 
 const CATEGORIES = [
     { key: 'general', aliases: ['general', 'main', 'core'], emoji: '💬', title: 'GENERAL', cmds: [
-        'menu', 'help', 'alive', 'ping', 'owner', 'dev', 'about', 'runtime', 'sys', 'channel', 'support', 'repo', 'bot', 'list', 'github',
+        'menu', 'help', 'sessioncmd', 'alive', 'ping', 'owner', 'dev', 'about', 'runtime', 'sys', 'channel', 'support', 'repo', 'bot', 'list', 'github',
         'fancy', 'encode', 'decode', 'binary', 'jid', 'url', 'ss', 'tts', 'trt', 'vv', 'vv2', 'quote', 'joke', 'fact',
         'weather', 'news', 'lyrics', '8ball', 'trt', 'ss', 'ssweb', 'screenshot'
     ] },
     { key: 'admin', aliases: ['admin', 'group', 'mod', 'moderation'], emoji: '🛡️', title: 'ADMIN', cmds: [
-        'ban', 'unban', 'kick', 'promote', 'demote', 'mute', 'unmute', 'warn', 'warnings', 'warnlist', 'resetwarn',
+        'ban', 'unban', 'kick', 'remove', 'promote', 'demote', 'mute', 'unmute', 'warn', 'warnings', 'warnlist', 'resetwarn',
         'delete', 'del', 'tag', 'tagall', 'tagnotadmin', 'hidetag', 'admins', 'listadmin', 'clear', 'groupinfo', 'staff', 'topmembers', 'resetlink',
         'setgname', 'setgdesc', 'setgpp', 'groupstatus'
     ] },
@@ -125,6 +126,18 @@ async function helpCommand(sock, chatId, message, category) {
             }
         }
 
+        const imagePath = path.join(__dirname, '../assets/bot_image.jpg');
+        if (fs.existsSync(imagePath)) {
+            try {
+                await sock.sendMessage(chatId, {
+                    image: fs.readFileSync(imagePath),
+                    caption: '⚡ 0% Code Breaker — crack the code, own the road.',
+                    ...channelInfo
+                }, { quoted: message });
+            } catch (imageError) {
+                console.error('[menu image]', imageError);
+            }
+        }
         await sock.sendMessage(chatId, { text: body, ...channelInfo }, { quoted: message });
     } catch (err) {
         console.error('[menu]', err);

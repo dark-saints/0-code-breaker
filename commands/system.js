@@ -78,23 +78,48 @@ function loadSessionFromEnv() {
 
 /* ───────────────────────── autobio / presence ───────────────────────── */
 
+const autoBioSchedulers = new Map();
+
+function getAutoBioAccountId(sock) {
+    return String(sock.user?.id || sock.authState?.creds?.me?.id || sock.sessionDir || 'default')
+        .split(':')[0]
+        .split('@')[0];
+}
+
 function startAutoBio(sock) {
+    const accountId = getAutoBioAccountId(sock);
+    const existingScheduler = autoBioSchedulers.get(accountId);
+    if (existingScheduler) {
+        existingScheduler.sock = sock;
+        return;
+    }
+
+    const scheduler = { sock };
     const bio = () => store.get('autobio', { enabled: false, texts: [], intervalMin: 30, index: 0 });
     const apply = async () => {
         const b = bio();
         if (!b.enabled || !b.texts?.length) return;
         const text = b.texts[b.index % b.texts.length];
         try {
-            await sock.updateProfileStatus(text);
+            await scheduler.sock.updateProfileStatus(text);
             b.index = (b.index + 1) % b.texts.length;
             store.save('autobio', b);
         } catch (err) {
             console.error('[autobio]', err.message);
         }
     };
+    autoBioSchedulers.set(accountId, scheduler);
     apply();
-    setInterval(apply, 5 * 60 * 1000);
+    scheduler.timer = setInterval(apply, 5 * 60 * 1000);
     console.log('✅ Autobio scheduler started');
+}
+
+function stopAutoBio(sock) {
+    const accountId = getAutoBioAccountId(sock);
+    const scheduler = autoBioSchedulers.get(accountId);
+    if (!scheduler || scheduler.sock !== sock) return;
+    clearInterval(scheduler.timer);
+    autoBioSchedulers.delete(accountId);
 }
 
 async function applyPresence(sock) {
@@ -514,6 +539,7 @@ module.exports = {
     handleDmHooks,
     loadSessionFromEnv,
     startAutoBio,
+    stopAutoBio,
     applyPresence,
     exportSessionId,
     restoreSessionId,
