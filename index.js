@@ -103,32 +103,134 @@ if (!fs.existsSync(SESSIONS_DIR)) fs.mkdirSync(SESSIONS_DIR, { recursive: true }
 const pairingPage = `<!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>0% Code Breaker • Pairing</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090b12">
+<meta name="description" content="Securely link your WhatsApp device with 0% Code Breaker.">
+<title>Link WhatsApp · 0% Code Breaker</title>
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:22px;background:radial-gradient(circle at top,#251016,#080808 55%);font-family:Arial,sans-serif;color:#f5f5f5}
-.card{width:min(100%,420px);padding:30px 24px;border:1px solid #64212d;border-radius:20px;background:#111;box-shadow:0 20px 70px #0009}
-.logo{font-size:13px;letter-spacing:3px;color:#ff526b;text-align:center}.mark{text-align:center;font-size:30px;margin:12px 0}
-h1{text-align:center;font-size:23px;margin:8px 0}.sub{text-align:center;color:#aaa;font-size:13px;line-height:1.6;margin-bottom:25px}
-label{display:block;font-size:13px;color:#ddd;margin:0 0 9px}input{width:100%;padding:15px;border-radius:10px;border:1px solid #444;background:#080808;color:white;font-size:16px;outline:none}input:focus{border-color:#ff526b}
-button{width:100%;padding:15px;margin-top:14px;border:0;border-radius:10px;background:linear-gradient(100deg,#b31332,#f0445d);color:white;font-weight:700;font-size:15px}
-button:disabled{opacity:.55}.result{display:none;margin-top:18px;padding:16px;border:1px solid #393939;border-radius:12px;text-align:center;background:#090909}
-.code{font-size:25px;letter-spacing:5px;font-weight:800;color:#ff647a;margin:9px 0}.hint{font-size:12px;color:#aaa;line-height:1.6}.status{min-height:20px;margin-top:12px;text-align:center;font-size:13px;color:#ff9aaa}
-footer{text-align:center;color:#666;font-size:11px;margin-top:22px}
-</style></head>
-<body><main class="card"><div class="logo">0% CODE BREAKER</div><div class="mark">⚡</div>
-<h1>Link WhatsApp</h1><p class="sub">Enter your WhatsApp number with country code to generate your device-linking code.</p>
-<form id="pairForm"><label for="number">WhatsApp number</label><input id="number" name="number" type="tel" inputmode="numeric" autocomplete="tel" placeholder="2547XXXXXXXX" required minlength="8" maxlength="16"><button id="submit" type="submit">GENERATE PAIRING CODE</button></form>
-<div class="status" id="status" role="status"></div><section class="result" id="result"><div class="hint">YOUR PAIRING CODE</div><div class="code" id="code"></div><div class="hint">WhatsApp → Settings → Linked devices → Link a device → Link with phone number instead. Enter the code above.</div><button type="button" id="copy">COPY CODE</button></section>
-<footer>Secure pairing • 0% Code Breaker</footer></main>
+:root{color-scheme:dark;--bg:#090b12;--panel:#111522;--muted:#9aa4b8;--text:#f6f7fb;--line:#252c3d;--accent:#8b7cff;--mint:#67e8c2}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:32px 20px;display:grid;place-items:center;overflow-x:hidden;background:radial-gradient(ellipse at 12% 8%,#34236870,transparent 34%),radial-gradient(ellipse at 88% 90%,#0b80684a,transparent 32%),var(--bg);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text)}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.17;background-image:linear-gradient(#fff 1px,transparent 1px),linear-gradient(90deg,#fff 1px,transparent 1px);background-size:54px 54px;mask-image:linear-gradient(to bottom,black,transparent 80%)}
+.layout{position:relative;width:min(100%,960px);display:grid;grid-template-columns:1fr 420px;gap:64px;align-items:center}
+.intro{padding:20px 0}
+.brand{display:inline-flex;align-items:center;gap:10px;color:#d8d5ff;font-size:12px;font-weight:750;letter-spacing:.16em;text-transform:uppercase}
+.brand-mark{width:34px;height:34px;display:grid;place-items:center;border:1px solid #8b7cff70;border-radius:11px;background:#8b7cff1c;font-size:17px}
+.eyebrow{margin:44px 0 14px;color:var(--mint);font-size:12px;font-weight:750;letter-spacing:.14em;text-transform:uppercase}
+h1{max-width:520px;margin:0;font-size:clamp(36px,5vw,58px);line-height:1.04;letter-spacing:-.055em}
+.gradient{background:linear-gradient(100deg,#a99fff 10%,#72ead0 92%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{max-width:440px;margin:20px 0 0;color:var(--muted);font-size:16px;line-height:1.75}
+.trust{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px}
+.trust span{padding:9px 12px;border:1px solid #ffffff12;border-radius:999px;background:#ffffff08;color:#c3cad8;font-size:12px}
+.card{padding:30px;border:1px solid #ffffff18;border-radius:24px;background:linear-gradient(145deg,#171b2aee,#10131dee);box-shadow:0 28px 90px #0008,0 0 60px #7968ff14;backdrop-filter:blur(16px);animation:rise .65s cubic-bezier(.2,.75,.25,1) both}
+.card-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:25px}
+.card-head h2{margin:0;font-size:19px;letter-spacing:-.02em}
+.secure{display:inline-flex;align-items:center;gap:6px;padding:7px 9px;border:1px solid #67e8c22b;border-radius:999px;background:#67e8c20e;color:#8af0d2;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.secure:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--mint);box-shadow:0 0 12px var(--mint)}
+label{display:block;margin-bottom:9px;color:#e2e5ed;font-size:13px;font-weight:650}
+.field{position:relative}
+.field-icon{position:absolute;top:50%;left:15px;transform:translateY(-50%);font-size:16px}
+input{width:100%;height:54px;padding:0 14px 0 44px;border:1px solid var(--line);border-radius:13px;outline:none;background:#090c14;color:var(--text);font:inherit;font-size:16px;transition:border-color .2s,box-shadow .2s}
+input::placeholder{color:#667087}
+input:focus{border-color:var(--accent);box-shadow:0 0 0 4px #8b7cff20}
+.field-note{margin:9px 0 0;color:#8993a8;font-size:11px;line-height:1.5}
+button{width:100%;min-height:52px;margin-top:18px;padding:0 16px;border:0;border-radius:13px;background:linear-gradient(105deg,#7968ff,#6555e8 55%,#5747d1);box-shadow:0 10px 26px #6958eb38;color:#fff;font:inherit;font-size:13px;font-weight:800;letter-spacing:.045em;cursor:pointer;transition:transform .18s,filter .18s,box-shadow .18s}
+button:hover:not(:disabled){transform:translateY(-2px);filter:brightness(1.12);box-shadow:0 14px 30px #6958eb54}
+button:focus-visible{outline:3px solid #b4adff;outline-offset:3px}
+button:disabled{opacity:.65;cursor:wait}
+.status{min-height:22px;margin:14px 0 0;color:#c4c9d6;font-size:12px;line-height:1.6}
+.result{margin-top:14px;padding:18px;border:1px solid #67e8c238;border-radius:16px;background:linear-gradient(145deg,#67e8c20d,#8b7cff12);text-align:center}
+.result[hidden]{display:none}
+.result-label{color:#a5b2c2;font-size:10px;font-weight:750;letter-spacing:.16em;text-transform:uppercase}
+.code{margin:12px 0 10px;color:#9af3d9;font-size:clamp(28px,8vw,36px);font-weight:850;letter-spacing:.22em}
+.steps{margin:22px 0 0;padding:18px 0 0;border-top:1px solid #ffffff12;list-style:none}
+.steps li{display:flex;gap:11px;align-items:flex-start;margin:0 0 14px;color:#b4bdce;font-size:12px;line-height:1.55}
+.steps li:last-child{margin-bottom:0}
+.step-number{flex:0 0 22px;height:22px;display:grid;place-items:center;border:1px solid #8b7cff45;border-radius:50%;background:#8b7cff16;color:#c0b9ff;font-size:10px;font-weight:800}
+.footer{margin-top:24px;color:#778196;text-align:center;font-size:10px;letter-spacing:.025em}
+.footer strong{color:#adb6c8;font-weight:650}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:760px){body{padding:24px 16px}.layout{width:min(100%,440px);grid-template-columns:1fr;gap:28px}.intro{padding:4px 4px 0}.eyebrow{margin-top:26px}.lead{margin-top:14px;font-size:14px}.trust{margin-top:18px}.card{padding:24px;border-radius:20px}}
+@media(max-width:380px){.card{padding:20px}.card-head{align-items:flex-start;gap:10px;flex-direction:column}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<main class="layout">
+  <section class="intro" aria-labelledby="page-title">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">⚡</span> 0% Code Breaker</div>
+    <p class="eyebrow">Your account, connected</p>
+    <h1 id="page-title">Link your WhatsApp.<br><span class="gradient">Keep things moving.</span></h1>
+    <p class="lead">Generate a secure pairing code and connect your device in just a few simple steps.</p>
+    <div class="trust" aria-label="Pairing benefits"><span>✦ Quick setup</span><span>⌁ No QR scanner needed</span></div>
+  </section>
+  <section class="card" aria-labelledby="form-title">
+    <div class="card-head"><h2 id="form-title">Connect a device</h2><span class="secure">Secure pairing</span></div>
+    <form id="pairForm">
+      <label for="number">WhatsApp number</label>
+      <div class="field"><span class="field-icon" aria-hidden="true">＋</span><input id="number" name="number" type="tel" inputmode="numeric" autocomplete="tel" placeholder="254 7XX XXX XXX" required minlength="8" maxlength="16" aria-describedby="number-note"></div>
+      <p class="field-note" id="number-note">Include your country code. Numbers only; spaces and symbols are fine.</p>
+      <button id="submit" type="submit">GET MY PAIRING CODE <span aria-hidden="true">→</span></button>
+    </form>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+    <section class="result" id="result" aria-label="Your pairing code" hidden>
+      <div class="result-label">Your pairing code</div>
+      <div class="code" id="code" tabindex="-1"></div>
+      <div class="field-note">Enter this code in WhatsApp to finish linking.</div>
+      <button type="button" id="copy">COPY CODE</button>
+    </section>
+    <ol class="steps" aria-label="How to link your device">
+      <li><span class="step-number">1</span><span>Enter your WhatsApp number with its country code.</span></li>
+      <li><span class="step-number">2</span><span>In WhatsApp, open <strong>Linked devices</strong> in Settings.</span></li>
+      <li><span class="step-number">3</span><span>Choose <strong>Link with phone number</strong> and enter your code.</span></li>
+    </ol>
+    <footer class="footer">Built for a smooth setup · <strong>0% Code Breaker</strong></footer>
+  </section>
+</main>
 <script>
-const form=document.getElementById('pairForm'),btn=document.getElementById('submit'),statusBox=document.getElementById('status'),result=document.getElementById('result'),codeBox=document.getElementById('code');
-form.addEventListener('submit',async e=>{e.preventDefault();const number=document.getElementById('number').value.replace(/[^0-9]/g,'');if(number.length<8||number.length>15){statusBox.textContent='Enter a valid number with country code.';return}
-btn.disabled=true;btn.textContent='GENERATING…';statusBox.textContent='Connecting to WhatsApp…';result.style.display='none';
-try{const r=await fetch('/api/pair',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({number})});const text=await r.text();let data;try{data=JSON.parse(text)}catch(_){throw new Error('Pairing service returned an invalid response (HTTP '+r.status+'). Please try again.')}if(!r.ok)throw new Error(data.error||'Could not generate code');if(!data.code)throw new Error('Pairing service did not return a code.');codeBox.textContent=data.code;result.style.display='block';statusBox.textContent='Code generated. Complete linking in WhatsApp.'}
-catch(err){statusBox.textContent=err.message}finally{btn.disabled=false;btn.textContent='GENERATE PAIRING CODE'}});
-document.getElementById('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(codeBox.textContent);statusBox.textContent='Code copied.'}catch(e){statusBox.textContent='Select and copy the code manually.'}});
-</script></body></html>`;
+const form=document.getElementById('pairForm');
+const btn=document.getElementById('submit');
+const statusBox=document.getElementById('status');
+const result=document.getElementById('result');
+const codeBox=document.getElementById('code');
+form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const number=document.getElementById('number').value.replace(/[^0-9]/g,'');
+  if(number.length<8||number.length>15){statusBox.textContent='Enter a valid number with country code.';return}
+  btn.disabled=true;
+  btn.textContent='CONNECTING…';
+  statusBox.textContent='Connecting securely to WhatsApp…';
+  result.hidden=true;
+  try{
+    const response=await fetch('/api/pair',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({number})});
+    const responseText=await response.text();
+    let data;
+    try{data=JSON.parse(responseText)}catch(_){throw new Error('Pairing service returned an invalid response (HTTP '+response.status+'). Please try again.')}
+    if(!response.ok)throw new Error(data.error||'Could not generate code.');
+    if(!data.code)throw new Error('Pairing service did not return a code.');
+    codeBox.textContent=data.code;
+    result.hidden=false;
+    statusBox.textContent='Code ready. Finish linking in WhatsApp.';
+    codeBox.focus();
+  }catch(error){
+    statusBox.textContent=error.message||'Could not connect. Please try again.';
+  }finally{
+    btn.disabled=false;
+    btn.innerHTML='GET MY PAIRING CODE <span aria-hidden="true">→</span>';
+  }
+});
+document.getElementById('copy').addEventListener('click',async()=>{
+  try{
+    await navigator.clipboard.writeText(codeBox.textContent);
+    statusBox.textContent='Code copied. Open WhatsApp to finish linking.';
+  }catch(error){
+    statusBox.textContent='Copy unavailable. Select the code and copy it manually.';
+  }
+});
+</script>
+</body>
+</html>`;
 
 const pairingServer = require('http').createServer(async (req, res) => {
     const send = (status, body, type='application/json; charset=utf-8') => {
