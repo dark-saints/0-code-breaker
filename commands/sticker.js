@@ -6,6 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const webp = require('node-webpmux');
 const settings = require('../settings');
+const { channelInfo } = require('../lib/ui');
 
 function runFfmpeg(args) {
     return new Promise((resolve, reject) => {
@@ -99,7 +100,7 @@ async function stickerCommand(sock, chatId, message) {
     const target = getTarget(message, chatId);
     const media = getMedia(target);
     if (!media) {
-        await sock.sendMessage(chatId, { text: 'Please reply to an image/video with .sticker, or send media with .sticker as the caption.' }, { quoted: message });
+        await sock.sendMessage(chatId, { text: '📌 Reply to an image or video with .sticker, or caption media with .sticker.' }, { quoted: message });
         return;
     }
     try {
@@ -108,10 +109,10 @@ async function stickerCommand(sock, chatId, message) {
         const tmpDir = path.join(process.cwd(), 'tmp');
         fs.mkdirSync(tmpDir, { recursive: true });
         const finalBuffer = await convertToSticker(input, media.animated, tmpDir);
-        await sock.sendMessage(chatId, { sticker: finalBuffer }, { quoted: message });
+        await sock.sendMessage(chatId, { sticker: finalBuffer, ...channelInfo }, { quoted: message });
     } catch (error) {
         console.error('[sticker] conversion failed:', error?.stack || error);
-        await sock.sendMessage(chatId, { text: 'Failed to create sticker. Please try a smaller image/video and try again.' }, { quoted: message });
+        await sock.sendMessage(chatId, { text: '❌ Sticker creation failed. Try a smaller image or video.' }, { quoted: message });
     }
 }
 

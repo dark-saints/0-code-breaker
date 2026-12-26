@@ -6,12 +6,12 @@ async function kickCommand(sock, chatId, senderId, mentionedJids, message) {
         const { isSenderAdmin, isBotAdmin } = await isAdmin(sock, chatId, senderId);
 
         if (!isBotAdmin) {
-            await sock.sendMessage(chatId, { text: 'Please make the bot an admin first.' }, { quoted: message });
+            await sock.sendMessage(chatId, { text: '⚠️ Please make me a group admin first.' }, { quoted: message });
             return;
         }
 
         if (!isSenderAdmin) {
-            await sock.sendMessage(chatId, { text: 'Only group admins can use the kick command.' }, { quoted: message });
+            await sock.sendMessage(chatId, { text: '🔒 Only group admins can use .kick.' }, { quoted: message });
             return;
         }
     }
@@ -26,8 +26,8 @@ async function kickCommand(sock, chatId, senderId, mentionedJids, message) {
     }
     
     if (usersToKick.length === 0) {
-        await sock.sendMessage(chatId, { 
-            text: 'Please mention the user or reply to their message to kick!'
+        await sock.sendMessage(chatId, {
+            text: '📌 Mention or reply to the user you want to remove.'
         }, { quoted: message });
         return;
     }
@@ -102,27 +102,25 @@ async function kickCommand(sock, chatId, senderId, mentionedJids, message) {
     });
 
     if (isTryingToKickBot) {
-        await sock.sendMessage(chatId, { 
-            text: "I can't kick myself🤖"
+        await sock.sendMessage(chatId, {
+            text: '🤖 I can’t remove myself.'
         }, { quoted: message });
         return;
     }
 
     try {
-        await sock.groupParticipantsUpdate(chatId, usersToKick, "remove");
+        await sock.groupParticipantsUpdate(chatId, usersToKick, 'remove');
         
-        const usernames = await Promise.all(usersToKick.map(async jid => {
-            return `@${jid.split('@')[0]}`;
-        }));
+        const usernames = usersToKick.map(jid => `@${jid.split('@')[0]}`);
         
-        await sock.sendMessage(chatId, { 
-            text: `${usernames.join(', ')} has been kicked successfully!`,
+        await sock.sendMessage(chatId, {
+            text: `✅ Removed: ${usernames.join(', ')}.`,
             mentions: usersToKick
         });
     } catch (error) {
         console.error('Error in kick command:', error);
-        await sock.sendMessage(chatId, { 
-            text: 'Failed to kick user(s)!'
+        await sock.sendMessage(chatId, {
+            text: '❌ Could not remove the user(s). Check bot permissions and try again.'
         });
     }
 }
